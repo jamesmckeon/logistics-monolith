@@ -48,11 +48,16 @@ docs {
   | Ordering | `OrderIntakeIntegrator` |
   | Inventory | `Inventory` |
   | Receiving | `Receiving` |
+  | MasterData | `Receiving` or `ApplicationSupport` |
   | Health, OpenAPI document | none; sent without a token |
+
+  `Owners` needs no owner role. It ignores the `owner_id` header and lists the owners whose `Owner.{id}` role the token holds.
   
   ## Sample data
   
   Request bodies use owner 1 (Harrow & Finch Outfitters) and its SKUs, locations and carrier from `db/seed`. Change the SKUs when you change `ownerId`.
   
   `Create order` stores the new order's id in `orderId`, which `Get order`, `Allocate orders` and `Get allocated order` then use.
+
+  `Product lines` stores the owner's first product line in `productLine`, which `Add SKU` then uses. `Add SKU` makes a new code each run, so it can be sent again without a 409.
 }
