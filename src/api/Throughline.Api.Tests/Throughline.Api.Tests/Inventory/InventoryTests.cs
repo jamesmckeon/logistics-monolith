@@ -2,6 +2,7 @@
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Throughline.Api.Tests.Common;
 using Throughline.Api.Tests.Common.Auth;
 using Throughline.Common.Models;
@@ -14,7 +15,9 @@ using Throughline.Modules.Inventory.Domain.Inventory;
 using Throughline.Modules.Inventory.Domain.Owners;
 using Throughline.Modules.Inventory.Domain.Skus;
 using Throughline.Modules.Inventory.Infrastructure.Db;
+using Throughline.Modules.Inventory.Infrastructure.Events;
 using Throughline.Modules.Inventory.Presentation;
+using Throughline.Modules.MasterData.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Models;
 using Throughline.Modules.Receiving.Contracts.Events;
@@ -163,6 +166,56 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
             Assert.That(requeuedEvent.ReceiptId, Is.EqualTo(receiptId));
             Assert.That(session.MovedToErrorQueue.AllMessages, Is.Empty);
         });
+    }
+
+    #endregion
+
+    #region SkuAddedIntegrationEvent
+
+    [Test]
+    public async Task SkuAddedEvent_SameSkuTwice_RecordsItOnce()
+    {
+        var skuAdded = new SkuAddedIntegrationEvent(1, Guid.NewGuid(), "HF-20417", true, false, TestTokens.CallerId);
+        await _testFactory.Services.TrackActivity().SendMessageAndWaitAsync(skuAdded);
+
+        var session = await _testFactory.Services.TrackActivity().SendMessageAndWaitAsync(skuAdded);
+
+        var recorded = await GetSkusByCodeAsync(skuAdded.Code);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
+            Assert.That(session.MovedToErrorQueue.AllMessages, Is.Empty);
+        });
+    }
+
+    [Test]
+    public async Task SkuAddedEvent_SameSkuHandledConcurrently_RecordsItOnce()
+    {
+        var skuAdded = new SkuAddedIntegrationEvent(1, Guid.NewGuid(), "HF-20417", true, false, TestTokens.CallerId);
+
+        // Fires both "at once": each handler parks on the gate, then both are released together. The handler is
+        // called directly, on its own scope and DbContext, because the queue may run the two copies one at a time.
+        var gate = new TaskCompletionSource();
+        var handlings = Enumerable.Range(0, 2)
+            .Select(async _ =>
+            {
+                await gate.Task;
+                await using var scope = _testFactory.Services.CreateAsyncScope();
+                await new SkuAddedHandler().Handle(
+                    skuAdded,
+                    scope.ServiceProvider.GetRequiredService<InventoryDbContext>(),
+                    NullLogger<SkuAddedHandler>.Instance,
+                    CancellationToken.None);
+            })
+            .ToArray();
+        gate.SetResult();
+
+        await Task.WhenAll(handlings);
+
+        var recorded = await GetSkusByCodeAsync(skuAdded.Code);
+
+        Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
     }
 
     #endregion
@@ -664,6 +717,16 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
         await dbContext.SkuReceipts.ExecuteDeleteAsync();
         await dbContext.Owners.ExecuteDeleteAsync();
         await dbContext.Skus.ExecuteDeleteAsync();
+    }
+
+    private async Task<IReadOnlyList<(Guid SkuId, int OwnerId, string Code)>> GetSkusByCodeAsync(string code)
+    {
+        await using var scope = _testFactory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+
+        var skus = await dbContext.Skus.AsNoTracking().Where(s => s.Code == code).ToListAsync();
+
+        return skus.Select(s => (s.Id.Value, s.OwnerId, s.Code)).ToList();
     }
 
     private async Task<HttpResponseMessage> PostOrderAllocationsAsync(AllocateOrdersCommand command, int ownerId)

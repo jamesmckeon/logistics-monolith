@@ -11,6 +11,8 @@ using Throughline.Modules.Inventory.Application.Models;
 using Throughline.Modules.Inventory.Domain.Common;
 using Throughline.Modules.Inventory.Domain.Skus;
 using Throughline.Modules.Inventory.Infrastructure.Db;
+using Throughline.Modules.MasterData.Infrastructure.Db;
+using Throughline.Modules.MasterData.Presentation;
 using Throughline.Modules.Ordering.Application.CreateOrder;
 using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Models;
@@ -37,13 +39,14 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
         new(new("BULK-01"), LocationTypes.Bulk)
     ];
 
-    // These tests span all three modules (e.g. POST to Ordering -> OrderConfirmed -> Inventory),
-    // so every schema must exist.
+    // These tests span the modules (e.g. POST to Ordering -> OrderConfirmed -> Inventory), so every schema must
+    // exist. Master data's changelog checks other modules' tables before one of its changes, so it comes last.
     protected override async Task MigrateAsync()
     {
         await _testFactory.MigrateAsync<OrderingOrdersDbContext>();
         await _testFactory.MigrateAsync<InventoryDbContext>();
         await _testFactory.MigrateAsync<ReceivingDbContext>();
+        await _testFactory.MigrateAsync<MasterDataDbContext>();
     }
 
     [Test]
@@ -156,6 +159,27 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
         });
     }
 
+    [Test]
+    public async Task MasterDataToInventory_SkuAdded_RecordedByInventory()
+    {
+        const int ownerId = 1;
+        await SeedMasterDataProductLine(ownerId, "OUTERWEAR");
+
+        await _testFactory.Services.ExecuteAndWaitAsync(async _ =>
+        {
+            await PostSku(ownerId, "HF-20417", "OUTERWEAR");
+        });
+
+        await using var scope = _testFactory.Services.CreateAsyncScope();
+        var masterSku = await scope.ServiceProvider.GetRequiredService<MasterDataDbContext>().Skus
+            .AsNoTracking().SingleAsync();
+        var inventorySku = await scope.ServiceProvider.GetRequiredService<InventoryDbContext>().Skus
+            .AsNoTracking().SingleAsync();
+
+        Assert.That((inventorySku.Id.Value, inventorySku.OwnerId, inventorySku.Code),
+            Is.EqualTo((masterSku.SkuId, ownerId, "HF-20417")));
+    }
+
     [TearDown]
     public async Task TearDown()
     {
@@ -179,6 +203,11 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
         await receivingContext.Locations.ExecuteDeleteAsync();
         await receivingContext.ReceiptNumberCounters.ExecuteDeleteAsync();
         await receivingContext.Skus.ExecuteDeleteAsync();
+
+        var masterDataContext = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
+        await masterDataContext.Skus.ExecuteDeleteAsync();
+        await masterDataContext.ProductLines.ExecuteDeleteAsync();
+        await masterDataContext.Owners.ExecuteDeleteAsync();
     }
 
 
@@ -199,6 +228,41 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
         await _client.SendAsync(request);
     }
 
+
+    private async Task SeedMasterDataProductLine(int ownerId, string productLine)
+    {
+        await using var scope = _testFactory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
+
+        await dbContext.Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO master_data.owners (id, name, allocation_policy) VALUES ({ownerId}, 'Test Owner', 'Fifo');
+             INSERT INTO master_data.product_lines (owner_id, code, name) VALUES ({ownerId}, {productLine}, 'Test');
+             """);
+    }
+
+    private async Task PostSku(int ownerId, string code, string productLine)
+    {
+        using var request = CreateRequest(
+            HttpMethod.Post,
+            $"{MasterDataExtensions.MasterDataRoute}/skus",
+            ownerId,
+            ThroughlineRoles.Receiving,
+            ThroughlineRoles.OwnerRole(ownerId));
+
+        request.Content = JsonContent.Create(new
+        {
+            code,
+            productLine,
+            isLotTracked = false,
+            isExpirationTracked = false,
+            cartonQuantity = 12,
+            palletQuantity = 480
+        });
+
+        using var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+    }
 
     private static CreateOrderCommand TestCreateOrderCommand() =>
         new(

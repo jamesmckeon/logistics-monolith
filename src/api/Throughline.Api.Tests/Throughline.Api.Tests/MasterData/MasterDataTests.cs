@@ -11,11 +11,9 @@ using Throughline.Common.Presentation.Auth;
 using Throughline.Modules.Inventory.Infrastructure.Db;
 using Throughline.Modules.MasterData.Application.AddSku;
 using Throughline.Modules.MasterData.Application.Models;
-using Throughline.Modules.MasterData.Contracts.Events;
 using Throughline.Modules.MasterData.Infrastructure.Db;
 using Throughline.Modules.MasterData.Presentation;
 using Throughline.Modules.Receiving.Infrastructure.Db;
-using Wolverine.Tracking;
 using OrderingOrdersDbContext = Throughline.Modules.Ordering.Infrastructure.Orders.OrdersDbContext;
 
 namespace Throughline.Api.Tests.MasterData;
@@ -124,19 +122,12 @@ internal sealed class MasterDataTests : IntegrationTestsBase
     }
 
     [Test]
-    public async Task PostSku_Valid_StoresSkuAndAnnouncesIt()
+    public async Task PostSku_Valid_StoresSku()
     {
-        HttpResponseMessage? response = null;
+        var response = await PostSkuAsync(1, ValidSku(" hf-20417 ", " outerwear "));
 
-        var session = await _testFactory.Services.ExecuteAndWaitAsync(async _ =>
-        {
-            response = await PostSkuAsync(1, ValidSku(" hf-20417 ", " outerwear "));
-        });
-
-        Assert.That(response, Is.Not.Null);
         var result = await response.Content.ReadFromJsonAsync<AddSkuResult>();
         var stored = await GetSkuAsync(1, "HF-20417");
-        var announced = session.FindSingleTrackedMessageOfType<SkuAddedIntegrationEvent>();
 
         Assert.Multiple(() =>
         {
@@ -148,8 +139,6 @@ internal sealed class MasterDataTests : IntegrationTestsBase
             Assert.That(stored?.PalletQuantity, Is.EqualTo(480));
             Assert.That(stored?.CreatedBy, Is.EqualTo(TestTokens.CallerId));
             Assert.That(stored?.CreatedOn, Is.Not.Null);
-            Assert.That(announced, Is.EqualTo(new SkuAddedIntegrationEvent(
-                1, stored?.SkuId ?? Guid.Empty, "HF-20417", true, false, TestTokens.CallerId)));
         });
     }
 

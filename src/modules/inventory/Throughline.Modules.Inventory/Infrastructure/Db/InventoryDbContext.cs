@@ -83,6 +83,24 @@ public sealed class InventoryDbContext :
         SkuReceipts.Add(receipt);
     }
 
+    async Task<bool> IInventoryRepository.AddSkuAsync(Sku sku, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(sku);
+
+        // A SKU announced more than once, even in separate messages or at the same moment, is recorded once and the
+        // repeat is a no-op, not an error. A repeat clashes with the primary key, the owner's code or both, and one
+        // ON CONFLICT target can name only one of them, so there's no target: it no-ops on every unique constraint
+        // on inventory.skus, which today are only those two. A new unique constraint here needs the same decision.
+        var added = await Database.ExecuteSqlAsync(
+            $"""
+             INSERT INTO inventory.skus (sku_id, owner_id, code)
+             VALUES ({sku.Id.Value}, {sku.OwnerId}, {sku.Code})
+             ON CONFLICT DO NOTHING
+             """, token);
+
+        return added == 1;
+    }
+
     void IOrderAllocationRepository.Add(OrderAllocation order)
     {
         ArgumentNullException.ThrowIfNull(order);
