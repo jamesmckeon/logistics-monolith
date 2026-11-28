@@ -10,6 +10,7 @@ using Throughline.Api.Health;
 using Throughline.Common.Events;
 using Throughline.Common.Presentation.Http;
 using Throughline.Modules.Inventory.Presentation;
+using Throughline.Modules.MasterData.Presentation;
 using Throughline.Modules.Ordering.Presentation;
 using Throughline.Modules.Platform.Presentation;
 using Throughline.Modules.Receiving.Presentation;
@@ -103,6 +104,7 @@ builder.Services.AddOrdering(builder.Configuration);
 builder.Services.AddInventory(builder.Configuration);
 builder.Services.AddReceiving(builder.Configuration);
 builder.Services.AddPlatform(builder.Configuration);
+builder.Services.AddMasterData(builder.Configuration);
 
 var app = builder.Build();
 
@@ -124,6 +126,7 @@ app.MapOrdering();
 app.MapInventory();
 app.MapReceiving();
 app.MapPlatform();
+app.MapMasterData();
 app.MapThroughlineHealthChecks();
 
 app.Run();
