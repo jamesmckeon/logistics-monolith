@@ -18,14 +18,12 @@ using Wolverine.EntityFrameworkCore;
 
 namespace Throughline.Modules.Receiving.Infrastructure.Db;
 
-public sealed class ReceivingDbContext :
+internal sealed class ReceivingDbContext :
     DbContext, IDeliveryReceiptRepository, IDeliverySubmissionStore, ICarrierProvider, ISkuProvider
 {
     private readonly ILogger<ReceivingDbContext> _logger;
     private readonly IDbContextOutbox _outbox;
 
-    // Public because Wolverine's handlers, which must be public, take it as a parameter. Its sets are internal and its
-    // repository members are implemented explicitly, so nothing outside the module can use them.
     public ReceivingDbContext(
         DbContextOptions<ReceivingDbContext> options,
         IDbContextOutbox outbox,
@@ -119,8 +117,6 @@ public sealed class ReceivingDbContext :
     {
         await DeliveryReceipts.AddAsync(receipt, token);
     }
-
-    public Task<bool> AddSkuAsync(OwnerSku ownerSku, CancellationToken token) => throw new NotImplementedException();
 
     async Task<IReadOnlyCollection<UpperCaseString>> IDeliveryReceiptRepository.GetReceivedLpnsAsync(int ownerId,
         IEnumerable<UpperCaseString> lpns,

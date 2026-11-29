@@ -20,6 +20,9 @@ using Throughline.Modules.Receiving.Domain.Shipments;
 using Throughline.Modules.Receiving.Domain.Skus;
 using Throughline.Modules.Receiving.Infrastructure.Common;
 using Throughline.Modules.Receiving.Infrastructure.Db;
+using Throughline.Modules.Receiving.Infrastructure.Events;
+using Wolverine;
+using Wolverine.ErrorHandling;
 
 namespace Throughline.Modules.Receiving.Presentation;
 
@@ -30,6 +33,15 @@ public static class ReceivingExtensions
     public static IServiceCollection AddReceiving(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddModuleDbContext<ReceivingDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<EventSubscriberDbContext>(configuration, InfrastructureSettings.SchemaName);
+
+        services.ConfigureWolverine(opts =>
+        {
+            opts.Discovery.IncludeAssembly(typeof(ReceivingExtensions).Assembly);
+            // a duplicate sku written by a received integration event is "ok", i.e., not an error that needs
+            // to bubble up
+            opts.OnException<SkuExistsException>().Discard();
+        });
 
         // Checked at startup so a missing or malformed default location stops the app, rather than failing the
         // first delivery received
@@ -55,10 +67,9 @@ public static class ReceivingExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(ReceivingPolicies.ReceiveDelivery, p =>
                 p.RequireRole(ThroughlineRoles.Receiving));
-        
+
         return services;
     }
-
 
     public static IEndpointRouteBuilder MapReceiving(this IEndpointRouteBuilder app)
     {
@@ -75,7 +86,8 @@ public static class ReceivingExtensions
                 loggerFactory.CreateLogger("Receiving"),
                 requestContext.OwnerId);
 
-            var result = await handler.ReceiveDeliveryAsync(requestContext.OwnerId, requestContext.CallerId, command, token);
+            var result =
+                await handler.ReceiveDeliveryAsync(requestContext.OwnerId, requestContext.CallerId, command, token);
 
             if (!result.Succeeded)
             {

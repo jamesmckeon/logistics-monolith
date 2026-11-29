@@ -113,9 +113,6 @@ ADR-0003 (authorization) apply alongside these.
   been needed yet; add them when a story does.
 - **Concurrency is handled case by case**, with a comment saying why the case needs it: an
   optimistic concurrency check, a row lock, a unique index or a single atomic statement.
-- **A unique-key violation is caught by `SqlState` and a constraint-name constant**:
-  `PostgresErrorCodes.UniqueViolation` and a constant such as
-  `OrderRecordConfiguration.OwnerReferenceIndexName`, never a string written at the catch.
 - **The schema name is `InfrastructureSettings.SchemaName`.** The module registers its context with
   `AddModuleDbContext<TContext>(configuration, InfrastructureSettings.SchemaName)`, and the context
   calls `HasDefaultSchema(InfrastructureSettings.SchemaName)` and `ApplyConfigurationsFromAssembly`.

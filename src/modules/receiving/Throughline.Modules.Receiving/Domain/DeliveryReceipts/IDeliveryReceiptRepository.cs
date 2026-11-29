@@ -2,7 +2,6 @@ using Throughline.Modules.Receiving.Contracts.Events;
 using Throughline.Modules.Receiving.Domain.Common;
 using Throughline.Modules.Receiving.Domain.Inventory;
 using Throughline.Modules.Receiving.Domain.Locations;
-using Throughline.Modules.Receiving.Domain.Skus;
 
 namespace Throughline.Modules.Receiving.Domain.DeliveryReceipts;
 
@@ -37,8 +36,4 @@ internal interface IDeliveryReceiptRepository
     Task AddAsync(
         DeliveryReceipt receipt,
         CancellationToken token);
-
-    /// <summary>Adds the SKU unless its ID, or its owner's code, is already recorded.</summary>
-    /// <returns>True when the SKU was added; false when it was already recorded</returns>
-    Task<bool> AddSkuAsync(OwnerSku ownerSku, CancellationToken token);
 }
