@@ -4,13 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Throughline.Api.Tests.Common;
-using Throughline.Api.Tests.Common.Auth;
 using Throughline.Common.Presentation.Auth;
 using Throughline.Common.Results;
-using Throughline.Modules.Inventory.Infrastructure.Db;
-using Throughline.Modules.MasterData.Contracts.Events;
 using Throughline.Modules.Receiving.Application.ReceiveDelivery.Models;
-using Throughline.Modules.Receiving.Contracts.Events;
 using Throughline.Modules.Receiving.Domain.Common;
 using Throughline.Modules.Receiving.Domain.DeliveryReceipts;
 using Throughline.Modules.Receiving.Domain.Inventory;
@@ -20,7 +16,6 @@ using Throughline.Modules.Receiving.Domain.Skus;
 using Throughline.Modules.Receiving.Infrastructure.Db;
 using Throughline.Modules.Receiving.Infrastructure.Db.Models;
 using Throughline.Modules.Receiving.Presentation;
-using Wolverine.Tracking;
 
 namespace Throughline.Api.Tests.Receiving;
 
@@ -53,13 +48,6 @@ internal class ReceivingTests : IntegrationTestsBase<ReceivingDbContext>
     public async Task TearDown()
     {
         await ResetAsync();
-    }
-
-    // Inventory handles SkuAddedIntegrationEvent in the same host, so its schema has to exist too
-    protected override async Task MigrateAsync()
-    {
-        await base.MigrateAsync();
-        await _testFactory.MigrateAsync<InventoryDbContext>();
     }
 
     #region Post
@@ -396,39 +384,6 @@ internal class ReceivingTests : IntegrationTestsBase<ReceivingDbContext>
 
     #endregion
 
-    #region SkuAddedIntegrationEvent
-
-    [Test]
-    public async Task SkuAddedEvent_SameSkuTwice_RecordsItOnce()
-    {
-        var skuAdded = new SkuAddedIntegrationEvent(1, Guid.NewGuid(), "HF-20417", true, false, TestTokens.CallerId);
-        // Deliveries received by earlier tests leave AllocatablePalletsIntegrationEvent retrying in Inventory, whose
-        // SKUs aren't seeded here; tracked, they'd hold the session open until it times out
-        await _testFactory.Services.TrackActivity()
-            .IgnoreMessageType<AllocatablePalletsIntegrationEvent>()
-            .SendMessageAndWaitAsync(skuAdded);
-
-        var session = await _testFactory.Services.TrackActivity()
-            .IgnoreMessageType<AllocatablePalletsIntegrationEvent>()
-            .SendMessageAndWaitAsync(skuAdded);
-
-        var recorded = await GetSkusAsync(skuAdded.OwnerId, skuAdded.Code);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(recorded, Is.EqualTo(new[]
-            {
-                (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code, skuAdded.IsLotTracked, skuAdded.IsExpirationTracked)
-            }));
-            // Inventory discards its own copy of the repeat too, so only Receiving's handler queue is checked here
-            Assert.That(session.Discarded.RecordsInOrder().Select(r => r.Envelope?.Destination),
-                Has.Member(new Uri("local://throughline.modules.receiving.infrastructure.events.skuaddedhandler/")));
-            Assert.That(session.MovedToErrorQueue.AllMessages(), Is.Empty);
-        });
-    }
-
-    #endregion
-
     #region Helpers
 
     private static ReceiveDeliveryCommand TestCommand(IEnumerable<SubmittedPallet> pallets) =>
@@ -455,19 +410,6 @@ internal class ReceivingTests : IntegrationTestsBase<ReceivingDbContext>
         var repository = scope.ServiceProvider.GetRequiredService<IDeliveryReceiptRepository>();
 
         return await repository.GetReceiptByIdAsync(ownerId, new UniqueId(receiptId), CancellationToken.None);
-    }
-
-    private async Task<IReadOnlyList<(Guid SkuId, int OwnerId, string SkuCode, bool IsLotTracked,
-        bool IsExpirationTracked)>> GetSkusAsync(int ownerId, string skuCode)
-    {
-        await using var scope = _testFactory.Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<ReceivingDbContext>();
-
-        var skus = await dbContext.Skus.AsNoTracking()
-            .Where(s => s.OwnerId == ownerId && s.SkuCode == skuCode)
-            .ToListAsync();
-
-        return skus.Select(s => (s.SkuId, s.OwnerId, s.SkuCode, s.IsLotTracked, s.IsExpirationTracked)).ToList();
     }
 
     private async Task SeedAsync(

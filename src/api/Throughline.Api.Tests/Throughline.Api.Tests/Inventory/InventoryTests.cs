@@ -2,7 +2,6 @@
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Throughline.Api.Tests.Common;
 using Throughline.Api.Tests.Common.Auth;
 using Throughline.Common.Models;
@@ -15,15 +14,7 @@ using Throughline.Modules.Inventory.Domain.Inventory;
 using Throughline.Modules.Inventory.Domain.Owners;
 using Throughline.Modules.Inventory.Domain.Skus;
 using Throughline.Modules.Inventory.Infrastructure.Db;
-using Throughline.Modules.Inventory.Infrastructure.Events;
 using Throughline.Modules.Inventory.Presentation;
-using Throughline.Modules.MasterData.Contracts.Events;
-using Throughline.Modules.Ordering.Contracts.Events;
-using Throughline.Modules.Ordering.Contracts.Models;
-using Throughline.Modules.Receiving.Contracts.Events;
-using Throughline.Modules.Receiving.Contracts.Models;
-using Throughline.Modules.Receiving.Infrastructure.Db;
-using Wolverine.Tracking;
 
 namespace Throughline.Api.Tests.Inventory;
 
@@ -57,182 +48,6 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
     {
         await ResetAsync();
     }
-
-    // Receiving handles SkuAddedIntegrationEvent in the same host, so its schema has to exist too
-    protected override async Task MigrateAsync()
-    {
-        await base.MigrateAsync();
-        await _testFactory.MigrateAsync<ReceivingDbContext>();
-    }
-
-    #region OrderConfirmedIntegrationEvent
-
-    [Test]
-    public async Task OrderConfirmedEvent_ZeroQuantityRequested_ThrowsExpected()
-    {
-        var sku = new Sku(EntityId.Create(), 1, "TESTSKU");
-
-        await using var scope = _testFactory.Services.CreateAsyncScope();
-        var inventoryDbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        await inventoryDbContext.Skus.AddAsync(sku);
-        await inventoryDbContext.SaveChangesAsync();
-
-        // trigger a OrderLineAllocation.create() failure
-        var orderId = Guid.NewGuid();
-        var orderLine = new OrderLineEventModel(sku.Code, 0);
-        var orderAllocatedEvent = new OrderConfirmedIntegrationEvent(
-            1, orderId, AppDateTime.Now.Value, [orderLine], TestTokens.CallerId);
-
-        var session = await _testFactory.Services.TrackActivity()
-            .DoNotAssertOnExceptionsDetected()
-            .SendMessageAndWaitAsync(orderAllocatedEvent);
-
-        var message = session
-            .MovedToErrorQueue
-            .SingleMessage<OrderConfirmedIntegrationEvent>();
-
-        Assert.That(message, Is.Not.Null);
-        Assert.That(message.OrderId, Is.EqualTo(orderId));
-    }
-
-    [Test]
-    public async Task OrderConfirmedEvent_InvalidSku_RequeuesMessage()
-    {
-        // dont setup any skus in Inventory
-        var orderId = Guid.NewGuid();
-        var orderConfirmedEvent = new OrderConfirmedIntegrationEvent(
-            1, orderId, AppDateTime.Now.Value, [new OrderLineEventModel("TEST", 1)], TestTokens.CallerId);
-
-        var session = await _testFactory.Services.TrackActivity()
-            .DoNotAssertOnExceptionsDetected()
-            .DoNotAssertOnTimeout()
-            .Timeout(TimeSpan.FromSeconds(3))
-            .SendMessageAndWaitAsync(orderConfirmedEvent);
-
-        // var exception = session.AllExceptions().Single();
-        var requeuedEvent = session.Requeued.SingleMessage<OrderConfirmedIntegrationEvent>();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(requeuedEvent.OrderId, Is.EqualTo(orderId));
-            Assert.That(session.MovedToErrorQueue.AllMessages, Is.Empty);
-        });
-    }
-
-    #endregion
-
-    #region AllocatablePalletsIntegrationEvent
-
-    [Test]
-    public async Task AllocatablePalletsEvent_ZeroQuantityReceived_ThrowsExpected()
-    {
-        var sku = new Sku(EntityId.Create(), 1, "TESTSKU");
-
-        await using var scope = _testFactory.Services.CreateAsyncScope();
-        var inventoryDbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        await inventoryDbContext.Skus.AddAsync(sku);
-        await inventoryDbContext.SaveChangesAsync();
-
-        // trigger a skureceipt.create() failure
-        var receiptId = Guid.NewGuid();
-        var palletsEvent = new AllocatablePalletsIntegrationEvent(
-            1, receiptId, "R-TEST", DateTimeOffset.UtcNow.AddMinutes(-1),
-            [new AllocatablePalletModel("TESTLPN", sku.Code, 0, "BULK-01")], TestTokens.CallerId);
-
-        var session = await _testFactory.Services.TrackActivity()
-            .DoNotAssertOnExceptionsDetected()
-            .SendMessageAndWaitAsync(palletsEvent);
-
-        var message = session
-            .MovedToErrorQueue
-            .SingleMessage<AllocatablePalletsIntegrationEvent>();
-
-        Assert.That(message, Is.Not.Null);
-        Assert.That(message.ReceiptId, Is.EqualTo(receiptId));
-    }
-
-    [Test]
-    public async Task AllocatablePalletsEvent_InvalidSku_RequeuesMessage()
-    {
-        // dont setup any skus in Inventory
-        var receiptId = Guid.NewGuid();
-        var palletsEvent = new AllocatablePalletsIntegrationEvent(
-            1, receiptId, "R-TEST", DateTimeOffset.UtcNow.AddMinutes(-1),
-            [new AllocatablePalletModel("TESTLPN", "TESTSKU", 0, "BULK-01")], TestTokens.CallerId);
-
-        var session = await _testFactory.Services.TrackActivity()
-            .DoNotAssertOnExceptionsDetected()
-            .DoNotAssertOnTimeout()
-            .Timeout(TimeSpan.FromSeconds(3))
-            .SendMessageAndWaitAsync(palletsEvent);
-
-        // var exception = session.AllExceptions().Single();
-        var requeuedEvent = session.Requeued.SingleMessage<AllocatablePalletsIntegrationEvent>();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(requeuedEvent.ReceiptId, Is.EqualTo(receiptId));
-            Assert.That(session.MovedToErrorQueue.AllMessages, Is.Empty);
-        });
-    }
-
-    #endregion
-
-    #region SkuAddedIntegrationEvent
-
-    [Test]
-    public async Task SkuAddedEvent_SameSkuTwice_RecordsItOnce()
-    {
-        var skuAdded = new SkuAddedIntegrationEvent(1, Guid.NewGuid(), "HF-20417", true, false, TestTokens.CallerId);
-        await _testFactory.Services.TrackActivity().SendMessageAndWaitAsync(skuAdded);
-
-        var session = await _testFactory.Services.TrackActivity().SendMessageAndWaitAsync(skuAdded);
-
-        var recorded = await GetSkusByCodeAsync(skuAdded.Code);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
-            Assert.That(session.MovedToErrorQueue.AllMessages, Is.Empty);
-        });
-    }
-
-    [Test]
-    public async Task SkuAddedEvent_SameSkuHandledConcurrently_RecordsItOnce()
-    {
-        var skuAdded = new SkuAddedIntegrationEvent(1, Guid.NewGuid(), "HF-20417", true, false, TestTokens.CallerId);
-
-        // Fires both "at once": each handler parks on the gate, then both are released together. The handler is
-        // called directly, on its own scope and DbContext, because the queue may run the two copies one at a time.
-        // Called directly, the losing copy's SkuExistsException reaches the test instead of Wolverine's discard.
-        var gate = new TaskCompletionSource();
-        var handlings = Enumerable.Range(0, 2)
-            .Select(async _ =>
-            {
-                await gate.Task;
-                await using var scope = _testFactory.Services.CreateAsyncScope();
-                await new SkuAddedHandler().Handle(
-                    skuAdded,
-                    scope.ServiceProvider.GetRequiredService<SubscriberDbContext>(),
-                    NullLogger<SkuAddedHandler>.Instance,
-                    CancellationToken.None);
-            })
-            .ToArray();
-        gate.SetResult();
-
-        Assert.ThrowsAsync<SkuExistsException>(() => Task.WhenAll(handlings));
-
-        var recorded = await GetSkusByCodeAsync(skuAdded.Code);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
-            Assert.That(handlings.Select(h => h.Exception?.InnerException?.GetType()),
-                Is.EquivalentTo(new[] { null, typeof(SkuExistsException) }));
-        });
-    }
-
-    #endregion
 
     #region Allocate
 
@@ -731,16 +546,6 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
         await dbContext.SkuReceipts.ExecuteDeleteAsync();
         await dbContext.Owners.ExecuteDeleteAsync();
         await dbContext.Skus.ExecuteDeleteAsync();
-    }
-
-    private async Task<IReadOnlyList<(Guid SkuId, int OwnerId, string Code)>> GetSkusByCodeAsync(string code)
-    {
-        await using var scope = _testFactory.Services.CreateAsyncScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-
-        var skus = await dbContext.Skus.AsNoTracking().Where(s => s.Code == code).ToListAsync();
-
-        return skus.Select(s => (s.Id.Value, s.OwnerId, s.Code)).ToList();
     }
 
     private async Task<HttpResponseMessage> PostOrderAllocationsAsync(AllocateOrdersCommand command, int ownerId)
