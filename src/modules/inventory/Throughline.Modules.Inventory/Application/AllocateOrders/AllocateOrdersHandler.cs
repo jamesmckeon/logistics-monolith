@@ -1,4 +1,3 @@
-using Throughline.Common.Results;
 using Throughline.Modules.Inventory.Application.Models;
 using Throughline.Modules.Inventory.Domain.Allocation;
 using Throughline.Modules.Inventory.Domain.Owners;
@@ -82,8 +81,4 @@ internal sealed class AllocateOrdersHandler
 
         return new AllocateOrdersResult(allocatedOrders);
     }
-
-    private static Result<IReadOnlyCollection<AllocatedOrder>> Validation(
-        string errorMessage) =>
-        Result<IReadOnlyCollection<AllocatedOrder>>.Validation(errorMessage);
 }
