@@ -22,6 +22,7 @@ using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Models;
 using Throughline.Modules.Receiving.Contracts.Events;
 using Throughline.Modules.Receiving.Contracts.Models;
+using Throughline.Modules.Receiving.Infrastructure.Db;
 using Wolverine.Tracking;
 
 namespace Throughline.Api.Tests.Inventory;
@@ -55,6 +56,13 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
     public async Task TearDown()
     {
         await ResetAsync();
+    }
+
+    // Receiving handles SkuAddedIntegrationEvent in the same host, so its schema has to exist too
+    protected override async Task MigrateAsync()
+    {
+        await base.MigrateAsync();
+        await _testFactory.MigrateAsync<ReceivingDbContext>();
     }
 
     #region OrderConfirmedIntegrationEvent
@@ -196,6 +204,7 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
 
         // Fires both "at once": each handler parks on the gate, then both are released together. The handler is
         // called directly, on its own scope and DbContext, because the queue may run the two copies one at a time.
+        // Called directly, the losing copy's SkuExistsException reaches the test instead of Wolverine's discard.
         var gate = new TaskCompletionSource();
         var handlings = Enumerable.Range(0, 2)
             .Select(async _ =>
@@ -204,18 +213,23 @@ internal sealed class InventoryTests : IntegrationTestsBase<InventoryDbContext>
                 await using var scope = _testFactory.Services.CreateAsyncScope();
                 await new SkuAddedHandler().Handle(
                     skuAdded,
-                    scope.ServiceProvider.GetRequiredService<InventoryDbContext>(),
+                    scope.ServiceProvider.GetRequiredService<SubscriberDbContext>(),
                     NullLogger<SkuAddedHandler>.Instance,
                     CancellationToken.None);
             })
             .ToArray();
         gate.SetResult();
 
-        await Task.WhenAll(handlings);
+        Assert.ThrowsAsync<SkuExistsException>(() => Task.WhenAll(handlings));
 
         var recorded = await GetSkusByCodeAsync(skuAdded.Code);
 
-        Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(recorded, Is.EqualTo(new[] { (skuAdded.SkuId, skuAdded.OwnerId, skuAdded.Code) }));
+            Assert.That(handlings.Select(h => h.Exception?.InnerException?.GetType()),
+                Is.EquivalentTo(new[] { null, typeof(SkuExistsException) }));
+        });
     }
 
     #endregion

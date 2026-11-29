@@ -15,8 +15,4 @@ internal interface IInventoryRepository
         CancellationToken token);
 
     void Add(SkuReceipt receipt);
-
-    /// <summary>Adds the SKU unless its ID, or its owner's code, is already recorded.</summary>
-    /// <returns>True when the SKU was added; false when it was already recorded</returns>
-    Task<bool> AddSkuAsync(Sku sku, CancellationToken token);
 }

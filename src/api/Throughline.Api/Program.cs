@@ -90,10 +90,6 @@ builder.Host.UseWolverine(opts =>
     opts.OnException<MissingDependencyException>()
         .ScheduleRetry(1.Minutes(), 5.Minutes(), 15.Minutes())
         .Then.MoveToErrorQueue();
-
-    // Discover message handlers in the module assemblies;
-    // Wolverine only scans the entry assembly by default.
-    opts.Discovery.IncludeAssembly(typeof(InventoryExtensions).Assembly);
 });
 
 builder.Services.AddHttpContextAccessor();

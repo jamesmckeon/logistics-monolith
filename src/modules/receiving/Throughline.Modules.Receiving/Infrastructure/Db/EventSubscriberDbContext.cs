@@ -17,7 +17,7 @@ public sealed class EventSubscriberDbContext :
     {
     }
 
-    public DbSet<SkuRecord> Skus => Set<SkuRecord>();
+    internal DbSet<SkuRecord> Skus => Set<SkuRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

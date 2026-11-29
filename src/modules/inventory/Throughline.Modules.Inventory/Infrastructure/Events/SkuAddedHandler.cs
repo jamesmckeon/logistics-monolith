@@ -1,5 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Throughline.Modules.Inventory.Domain.Common;
-using Throughline.Modules.Inventory.Domain.Inventory;
 using Throughline.Modules.Inventory.Domain.Skus;
 using Throughline.Modules.Inventory.Infrastructure.Db;
 using Throughline.Modules.MasterData.Contracts.Events;
@@ -7,19 +8,17 @@ using Wolverine.Attributes;
 
 namespace Throughline.Modules.Inventory.Infrastructure.Events;
 
-[Transactional(typeof(InventoryDbContext))]
+[Transactional(typeof(SubscriberDbContext))]
 public sealed class SkuAddedHandler
 {
     public async Task Handle(
         SkuAddedIntegrationEvent message,
-        InventoryDbContext db,
+        SubscriberDbContext db,
         ILogger<SkuAddedHandler> logger,
         CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(db);
-
-        IInventoryRepository inventoryRepository = db;
 
         // owner on every log record while handling the message
         using var _ = logger.BeginScope("Owner {OwnerId}", message.OwnerId);
@@ -28,20 +27,32 @@ public sealed class SkuAddedHandler
             "Received SkuAddedIntegrationEvent for owner {OwnerId}, SKU {SkuCode}, SKU id {SkuId}",
             message.OwnerId, message.Code, message.SkuId);
 
-        var added = await inventoryRepository.AddSkuAsync(
-            new Sku(EntityId.FromGuid(message.SkuId), message.OwnerId, message.Code), token);
+        var sku = new Sku(EntityId.FromGuid(message.SkuId), message.OwnerId, message.Code);
+        await db.Skus.AddAsync(sku, token);
 
-        if (added)
+        // A SKU announced more than once, even in separate messages handled at the same moment, is recorded once:
+        // the repeat clashes with the primary key or the owner's code, and is discarded rather than retried
+        // (InventoryExtensions).
+        try
         {
-            logger.LogInformation(
-                "Added SKU {SkuCode}, SKU id {SkuId}, for owner {OwnerId}",
+            await db.SaveChangesAsync(token);
+
+            logger.LogInformation("Added SKU {SkuCode}, SKU id {SkuId}, for owner {OwnerId}",
                 message.Code, message.SkuId, message.OwnerId);
         }
-        else
+        catch (DbUpdateException ex) when (
+            ex.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "ix_skus_owner_id_code" or "pk_skus"
+            })
         {
-            logger.LogInformation(
-                "SKU {SkuCode}, SKU id {SkuId}, for owner {OwnerId} was already recorded; nothing changed",
-                message.Code, message.SkuId, message.OwnerId);
+            logger.LogInformation("SKU code {SkuCode} already exists for Owner id {OwnerId}, " +
+                                  "possibly for a different id",
+                message.Code, message.OwnerId);
+
+            throw new SkuExistsException(
+                $"SKU {message.Code}, SKU id {message.SkuId}, for owner {message.OwnerId} was already recorded");
         }
     }
 }

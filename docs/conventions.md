@@ -104,6 +104,14 @@ ADR-0003 (authorization) apply alongside these.
 - **The DbContext implements the module's repository interfaces**, and each interface is
   registered against the same scoped instance, so they all share one change tracker. Don't
   register a separate repository class per interface.
+- **An integration event handler can write through its own event-subscriber DbContext**, so the
+  module's repository interfaces, and the types they use, don't have to change only to suit
+  Wolverine, which needs a handler's parameter types to be public. The context is public, its sets
+  are `internal` and map only the tables the handler writes, with the module's existing
+  configurations, and it implements no repository interfaces. The handler takes it as a parameter,
+  is marked `[Transactional(typeof(…))]` and saves through it; `Add{Module}` registers it with
+  `AddModuleDbContext`. It suits a handler that stores a copy of another module's data, such as a
+  SKU from Master Data.
 - **Repositories may save.** Add an `IUnitOfWork`, interface and implementation both in
   `Infrastructure/Common/`, only when a handler needs to control when changes are saved, such as
   saving more than once in a request.
@@ -130,9 +138,10 @@ ADR-0003 (authorization) apply alongside these.
   Handlers and queries are registered as their own scoped classes, without an interface.
 - **Settings are bound with `AddOptions<T>().Bind(…).Validate(…).ValidateOnStart()`**, so a missing
   or malformed setting stops the app at startup instead of failing the first request.
-- **A module that handles integration events adds its assembly to Wolverine's discovery** in
-  `Program.cs` (`opts.Discovery.IncludeAssembly(…)`). Wolverine finds handlers only in the
-  assemblies it's given.
+- **A module configures its own Wolverine handling in `Add{Module}`**, through
+  `services.ConfigureWolverine(…)`: it adds its assembly to discovery
+  (`opts.Discovery.IncludeAssembly(…)`; Wolverine finds handlers only in the assemblies it's given)
+  and its own error policies. `Program.cs` holds only configuration that applies to every module.
 
 ### Routes
 
