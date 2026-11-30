@@ -90,25 +90,25 @@ describe('AddSkuScreen', () => {
     expect(screen.queryByText(/Form for/)).not.toBeInTheDocument()
   })
 
-  it("says the owners couldn't be loaded, with the reference, when Throughline didn't respond", async () => {
+  it("shows an unexpected error, with the reference, in place of the form when the owners don't load", async () => {
     signIn()
-    setupGetOwners(new ApiError('didNotRespond', { reference: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' }))
+    setupGetOwners(new ApiError('didNotRespond', { reference: '0af7651916cd43dd8448eb211c80319c' }))
 
     renderScreen()
 
-    expect(await screen.findByText("Throughline didn't respond, so the owners couldn't be loaded.")).toBeInTheDocument()
-    expect(screen.getByText('Reference: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Unexpected error (reference 0af7651916cd43dd8448eb211c80319c): try again'),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Form for/)).not.toBeInTheDocument()
   })
 
-  it("shows no reference when the request didn't reach the server", async () => {
+  it("shows an unexpected error without a reference when the request didn't reach the server", async () => {
     signIn()
     setupGetOwners(new ApiError('didNotRespond'))
 
     renderScreen()
 
-    await screen.findByText("Throughline didn't respond, so the owners couldn't be loaded.")
-    expect(screen.queryByText(/Reference:/)).not.toBeInTheDocument()
+    expect(await screen.findByText('Unexpected error: try again')).toBeInTheDocument()
   })
 
   it('loads the owners again when the person clicks Try again', async () => {

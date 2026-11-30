@@ -139,7 +139,6 @@ export function SkuForm({ owners }: SkuFormProps) {
     // Only what's drawn changes: everything entered stays in the form for when the product lines come back
     return (
       <LoadFailed
-        message={`Throughline didn't respond, so the product lines for ${owner?.name} couldn't be loaded.`}
         reference={loadFailure.reference}
         onTryAgain={() => void productLines.refetch()}
       />
@@ -204,7 +203,7 @@ export function SkuForm({ owners }: SkuFormProps) {
       noValidate
       onSubmit={(event) => void handleSubmit(send, () => setBanner({ kind: 'refused', reasons: [] }))(event)}
     >
-      {/* Multiline: a banner can carry a second line, such as the reference */}
+      {/* Multiline: a banner can carry more lines, such as the reasons */}
       {banner?.kind === 'refused' && (
         <MessageBar intent="error" layout="multiline">
           <MessageBarBody>
@@ -226,10 +225,9 @@ export function SkuForm({ owners }: SkuFormProps) {
       {banner?.kind === 'didNotRespond' && (
         <MessageBar intent="error" layout="multiline">
           <MessageBarBody>
-            Throughline didn't respond, so the SKU may not have been added. Your entries are kept; try again.
-            {banner.reference !== undefined && (
-              <span className={styles.secondLine}>Reference: {banner.reference}</span>
-            )}
+            {banner.reference === undefined
+              ? 'Unexpected error: try again in a moment'
+              : `Unexpected error (reference ${banner.reference}): try again in a moment`}
           </MessageBarBody>
         </MessageBar>
       )}

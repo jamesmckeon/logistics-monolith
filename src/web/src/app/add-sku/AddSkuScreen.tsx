@@ -57,7 +57,6 @@ export function AddSkuScreen() {
       )}
       {loadFailure !== null && (
         <LoadFailed
-          message="Throughline didn't respond, so the owners couldn't be loaded."
           reference={loadFailure.reference}
           onTryAgain={() => void owners.refetch()}
         />

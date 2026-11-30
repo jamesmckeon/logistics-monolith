@@ -129,18 +129,15 @@ describe('SkuForm', () => {
     expect(productLineField()).toBeDisabled()
   })
 
-  it("says the owner's product lines couldn't be loaded, with the reference", async () => {
+  it("shows an unexpected error, with the reference, in place of the form when the product lines don't load", async () => {
     signIn()
-    setupGetProductLines(new ApiError('didNotRespond', { reference: '00-8a3c60f7d188f8fa79d48a391a778fa6-53995c3f42cd8ad8-01' }))
+    setupGetProductLines(new ApiError('didNotRespond', { reference: '8a3c60f7d188f8fa79d48a391a778fa6' }))
 
     renderForm([harrowFinch])
 
     expect(
-      await screen.findByText(
-        "Throughline didn't respond, so the product lines for Harrow & Finch Outfitters couldn't be loaded.",
-      ),
+      await screen.findByText('Unexpected error (reference 8a3c60f7d188f8fa79d48a391a778fa6): try again'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Reference: 00-8a3c60f7d188f8fa79d48a391a778fa6-53995c3f42cd8ad8-01')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add SKU' })).not.toBeInTheDocument()
   })
 
@@ -452,23 +449,31 @@ describe('SkuForm', () => {
     expect(screen.queryByText('SKU HF-20417 already exists.')).not.toBeInTheDocument()
   })
 
-  it('says the SKU may not have been added, with the reference, when Throughline does not answer', async () => {
+  it('shows an unexpected error, with the reference, and keeps the entries when Throughline does not answer', async () => {
     signIn()
     setupGetProductLines([outerwear])
-    setupAddSku(new ApiError('didNotRespond', { reference: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' }))
+    setupAddSku(new ApiError('didNotRespond', { reference: '4bf92f3577b34da6a3ce929d0e0e4736' }))
     renderForm([harrowFinch])
     await fillInEveryField()
 
     await pressAddSku()
 
     expect(
-      await screen.findByText(
-        "Throughline didn't respond, so the SKU may not have been added. Your entries are kept; try again.",
-        { exact: false },
-      ),
+      await screen.findByText('Unexpected error (reference 4bf92f3577b34da6a3ce929d0e0e4736): try again in a moment'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Reference: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')).toBeInTheDocument()
     expect(codeField()).toHaveValue('hf-20417')
+  })
+
+  it("shows an unexpected error without a reference when the add didn't reach the server", async () => {
+    signIn()
+    setupGetProductLines([outerwear])
+    setupAddSku(new ApiError('didNotRespond'))
+    renderForm([harrowFinch])
+    await fillInEveryField()
+
+    await pressAddSku()
+
+    expect(await screen.findByText('Unexpected error: try again in a moment')).toBeInTheDocument()
   })
 
   it('moves focus to Add SKU, and sends nothing more, when Throughline does not answer', async () => {

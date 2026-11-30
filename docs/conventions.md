@@ -204,7 +204,7 @@ ADR-0003 (authorization) apply alongside these.
 - **A field error names the field as its JSON property** (`purchaseOrderNumber`), so a screen can
   put the reason under that field. A required field's reason is "<field> is required.". A bad
   query-string value names its parameter (`batchSize`).
-- **Every error response carries the request's trace ID**, which screens show as "Reference: …".
+- **Every error response carries the request's trace ID**, which screens show as the reference.
 - **Unhandled exceptions become a 500 in `GlobalExceptionHandler`.** Endpoints don't catch
   exceptions to turn them into responses.
 
@@ -346,11 +346,13 @@ error (5xx).
   nothing more. A repeated add is always refused as "already exists" (409). That's what lets the
   message say "try again".
 - **A reference the user can quote to support.** When the server answered with an error, the
-  message shows its trace ID as "Reference: …", so support can find it in the logs. When the
-  request never reached the server, there's no reference to show.
+  message shows its trace ID, the 32 characters support searches the logs by. When the request
+  never reached the server, there's no reference to show.
 
-Wording for an action: "Throughline didn't respond, so the SKU may not have been added. Your
-entries are kept; try again." plus "Reference: …" when there is one.
+Wording for an action: "Unexpected error (reference <trace ID>): try again in a moment", or
+"Unexpected error: try again in a moment" when there's no reference. For something the screen
+needs: "Unexpected error (reference <trace ID>): try again", or "Unexpected error: try again",
+above the **Try again** button.
 
 ---
 

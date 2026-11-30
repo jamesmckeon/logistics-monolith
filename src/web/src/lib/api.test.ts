@@ -103,8 +103,17 @@ describe('apiGet', () => {
     const call = apiGet(authClient, '/master-data/owners')
 
     await expect(call).rejects.toEqual(
-      new ApiError('didNotRespond', { reference: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' }),
+      new ApiError('didNotRespond', { reference: '4bf92f3577b34da6a3ce929d0e0e4736' }),
     )
+  })
+
+  it('throws no response with the trace ID as sent when it is not a trace header', async () => {
+    const { authClient } = signIn()
+    setupFetchResponse(json(500, { status: 500, traceId: '0HN7KQ2B4V1RT:00000001' }))
+
+    const call = apiGet(authClient, '/master-data/owners')
+
+    await expect(call).rejects.toEqual(new ApiError('didNotRespond', { reference: '0HN7KQ2B4V1RT:00000001' }))
   })
 
   it('throws no response without a reference when a 5xx has no trace ID', async () => {
@@ -220,7 +229,7 @@ describe('apiPost', () => {
     const call = apiPost(authClient, '/master-data/skus', 1, sku)
 
     await expect(call).rejects.toEqual(
-      new ApiError('didNotRespond', { reference: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' }),
+      new ApiError('didNotRespond', { reference: '4bf92f3577b34da6a3ce929d0e0e4736' }),
     )
   })
 })

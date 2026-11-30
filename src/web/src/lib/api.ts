@@ -12,7 +12,7 @@ export type ApiErrorKind = 'signInExpired' | 'noAccess' | 'refused' | 'didNotRes
 
 /** What a failed call carries beyond its kind; each part applies only to some kinds. */
 export type ApiErrorDetails = {
-  /** For didn't respond: the trace ID support can look up, when the server gave one. */
+  /** For didn't respond: the trace ID support searches the logs by, when the server gave one. */
   reference?: string | undefined
   /** For refused: the API's reasons, by the JSON property name of the field each is about. */
   fieldReasons?: Readonly<Record<string, readonly string[]>>
@@ -118,7 +118,7 @@ async function readBody<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const { traceId } = await readProblem(response)
 
-    throw new ApiError('didNotRespond', { reference: typeof traceId === 'string' ? traceId : undefined })
+    throw new ApiError('didNotRespond', { reference: traceIdFrom(traceId) })
   }
 
   try {
@@ -165,6 +165,19 @@ async function readRefusal(response: Response): Promise<ApiError> {
   }
 
   return new ApiError('refused', { fieldReasons, reason: typeof detail === 'string' ? detail : undefined })
+}
+
+/**
+ * The trace ID from a problem-details `traceId`. ASP.NET Core sends the whole trace header
+ * (`00-<trace ID>-<span ID>-<flags>`); support searches the logs by the trace ID alone. A value in any other form is
+ * kept as sent.
+ */
+function traceIdFrom(traceId: unknown): string | undefined {
+  if (typeof traceId !== 'string') {
+    return undefined
+  }
+
+  return /^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(traceId)?.[1] ?? traceId
 }
 
 /** A problem-details body's members, or none when the body isn't a JSON object. */
