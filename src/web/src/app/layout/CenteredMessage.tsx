@@ -1,5 +1,6 @@
-import { Body1, Title2, makeStyles, tokens } from '@fluentui/react-components'
+import { makeStyles, tokens } from '@fluentui/react-components'
 import type { ReactNode } from 'react'
+import { MessageCard } from './MessageCard'
 
 const useStyles = makeStyles({
   page: {
@@ -9,18 +10,6 @@ const useStyles = makeStyles({
     justifyContent: 'center',
     padding: tokens.spacingHorizontalL,
     backgroundColor: tokens.colorNeutralBackground2,
-  },
-  card: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: tokens.spacingVerticalL,
-    maxWidth: '400px',
-    padding: tokens.spacingHorizontalXXL,
-    textAlign: 'center',
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderRadius: tokens.borderRadiusLarge,
-    boxShadow: tokens.shadow4,
   },
 })
 
@@ -36,11 +25,7 @@ export function CenteredMessage({ title, message, action }: CenteredMessageProps
 
   return (
     <main className={styles.page}>
-      <div className={styles.card}>
-        <Title2 as="h1" block>{title}</Title2>
-        <Body1 as="p" block>{message}</Body1>
-        {action}
-      </div>
+      <MessageCard title={title} message={message} action={action} />
     </main>
   )
 }
