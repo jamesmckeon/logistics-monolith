@@ -29,6 +29,7 @@
         <ProjectReference Include="..\..\modules\inventory\Throughline.Modules.Inventory\Throughline.Modules.Inventory.csproj"/>
         <ProjectReference Include="..\..\modules\receiving\Throughline.Modules.Receiving\Throughline.Modules.Receiving.csproj"/>
         <ProjectReference Include="..\..\modules\platform\Throughline.Modules.Platform\Throughline.Modules.Platform.csproj"/>
+        <ProjectReference Include="..\..\modules\master-data\Throughline.Modules.MasterData\Throughline.Modules.MasterData.csproj"/>
     </ItemGroup>
 
 </Project>

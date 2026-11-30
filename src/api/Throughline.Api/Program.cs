@@ -10,6 +10,7 @@ using Throughline.Api.Health;
 using Throughline.Common.Events;
 using Throughline.Common.Presentation.Http;
 using Throughline.Modules.Inventory.Presentation;
+using Throughline.Modules.MasterData.Presentation;
 using Throughline.Modules.Ordering.Presentation;
 using Throughline.Modules.Platform.Presentation;
 using Throughline.Modules.Receiving.Presentation;
@@ -89,10 +90,6 @@ builder.Host.UseWolverine(opts =>
     opts.OnException<MissingDependencyException>()
         .ScheduleRetry(1.Minutes(), 5.Minutes(), 15.Minutes())
         .Then.MoveToErrorQueue();
-
-    // Discover message handlers in the module assemblies;
-    // Wolverine only scans the entry assembly by default.
-    opts.Discovery.IncludeAssembly(typeof(InventoryExtensions).Assembly);
 });
 
 builder.Services.AddHttpContextAccessor();
@@ -103,6 +100,7 @@ builder.Services.AddOrdering(builder.Configuration);
 builder.Services.AddInventory(builder.Configuration);
 builder.Services.AddReceiving(builder.Configuration);
 builder.Services.AddPlatform(builder.Configuration);
+builder.Services.AddMasterData(builder.Configuration);
 
 var app = builder.Build();
 
@@ -124,6 +122,7 @@ app.MapOrdering();
 app.MapInventory();
 app.MapReceiving();
 app.MapPlatform();
+app.MapMasterData();
 app.MapThroughlineHealthChecks();
 
 app.Run();

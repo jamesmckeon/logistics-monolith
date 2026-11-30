@@ -1,0 +1,15 @@
+meta {
+  name: Product lines
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/master-data/product-lines
+  body: none
+  auth: inherit
+}
+
+vars:post-response {
+  productLine: res.body.productLines[0].code
+}

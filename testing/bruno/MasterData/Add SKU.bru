@@ -1,0 +1,22 @@
+meta {
+  name: Add SKU
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/master-data/skus
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "code": "HFO-{{$timestamp}}",
+    "productLine": "{{productLine}}",
+    "isLotTracked": false,
+    "isExpirationTracked": false,
+    "cartonQuantity": 12,
+    "palletQuantity": 480
+  }
+}

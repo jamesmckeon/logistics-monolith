@@ -24,8 +24,6 @@ internal sealed class ReceivingDbContext :
     private readonly ILogger<ReceivingDbContext> _logger;
     private readonly IDbContextOutbox _outbox;
 
-    // Public ctor is required by AddDbContext (EF resolves the context through DI); the type
-    // itself stays internal, so the module boundary is unaffected.
     public ReceivingDbContext(
         DbContextOptions<ReceivingDbContext> options,
         IDbContextOutbox outbox,
@@ -35,16 +33,16 @@ internal sealed class ReceivingDbContext :
         _logger = logger;
     }
 
-    public DbSet<DeliveryReceipt> DeliveryReceipts => Set<DeliveryReceipt>();
-    public DbSet<ReceivingLocation> Locations => Set<ReceivingLocation>();
-    public DbSet<HoldReason> HoldReasons => Set<HoldReason>();
-    public DbSet<DeliverySubmission> DeliverySubmissions => Set<DeliverySubmission>();
+    internal DbSet<DeliveryReceipt> DeliveryReceipts => Set<DeliveryReceipt>();
+    internal DbSet<ReceivingLocation> Locations => Set<ReceivingLocation>();
+    internal DbSet<HoldReason> HoldReasons => Set<HoldReason>();
+    internal DbSet<DeliverySubmission> DeliverySubmissions => Set<DeliverySubmission>();
 
-    public DbSet<CarrierRecord> Carriers => Set<CarrierRecord>();
+    internal DbSet<CarrierRecord> Carriers => Set<CarrierRecord>();
 
-    public DbSet<SkuRecord> Skus => Set<SkuRecord>();
+    internal DbSet<SkuRecord> Skus => Set<SkuRecord>();
 
-    public DbSet<ReceiptNumberCounterRecord> ReceiptNumberCounters => Set<ReceiptNumberCounterRecord>();
+    internal DbSet<ReceiptNumberCounterRecord> ReceiptNumberCounters => Set<ReceiptNumberCounterRecord>();
 
     async Task<CarrierScac?> ICarrierProvider.GetCarrierScacByScacCodeAync(ScacCode scacCode, CancellationToken token)
     {
@@ -55,17 +53,19 @@ internal sealed class ReceivingDbContext :
             : new CarrierScac(new ScacCode(carrier.ScacCode), carrier.CarrierId, carrier.CarrierName);
     }
 
-    public async Task<IReadOnlyCollection<ReceivingLocation>> GetReceivingLocationsAsync(CancellationToken token) =>
+    async Task<IReadOnlyCollection<ReceivingLocation>> IDeliveryReceiptRepository.GetReceivingLocationsAsync(
+        CancellationToken token) =>
         (await Locations.ToListAsync(token)).AsReadOnly();
 
-    public async Task<IReadOnlyCollection<HoldReason>> GetHoldReasonsAsync(CancellationToken token) =>
+    async Task<IReadOnlyCollection<HoldReason>> IDeliveryReceiptRepository.
+        GetHoldReasonsAsync(CancellationToken token) =>
         (await HoldReasons.ToListAsync(token)).AsReadOnly();
 
     // One atomic statement: creates the owner's counter at 1 on first use, otherwise increments it, and returns the
     // number issued. Concurrent calls for an owner queue on that owner's row only. It must commit on its own (see
     // IDeliveryReceiptRepository), so it refuses to run inside a transaction, where it would hold the owner's row
     // locked until that transaction ended.
-    public async Task<ReceiptNumber> NextReceiptNumberAsync(int ownerId, CancellationToken token)
+    async Task<ReceiptNumber> IDeliveryReceiptRepository.NextReceiptNumberAsync(int ownerId, CancellationToken token)
     {
         if (Database.CurrentTransaction is not null)
         {
@@ -86,7 +86,7 @@ internal sealed class ReceivingDbContext :
         return ReceiptNumber.FromSequence(issued.Single());
     }
 
-    public async Task AddAsync(
+    async Task IDeliveryReceiptRepository.AddAsync(
         DeliveryReceipt receipt,
         AllocatablePalletsIntegrationEvent @event,
         CancellationToken token)
@@ -111,14 +111,14 @@ internal sealed class ReceivingDbContext :
         }
     }
 
-    public async Task AddAsync(
+    async Task IDeliveryReceiptRepository.AddAsync(
         DeliveryReceipt receipt,
         CancellationToken token)
     {
         await DeliveryReceipts.AddAsync(receipt, token);
     }
 
-    public async Task<IReadOnlyCollection<UpperCaseString>> GetReceivedLpnsAsync(int ownerId,
+    async Task<IReadOnlyCollection<UpperCaseString>> IDeliveryReceiptRepository.GetReceivedLpnsAsync(int ownerId,
         IEnumerable<UpperCaseString> lpns,
         CancellationToken token)
     {
@@ -129,7 +129,8 @@ internal sealed class ReceivingDbContext :
             .ToListAsync(token);
     }
 
-    public async Task<DeliveryReceipt?> GetReceiptByIdAsync(int ownerId, UniqueId receiptId, CancellationToken token)
+    async Task<DeliveryReceipt?> IDeliveryReceiptRepository.GetReceiptByIdAsync(
+        int ownerId, UniqueId receiptId, CancellationToken token)
     {
         return await DeliveryReceipts.SingleOrDefaultAsync(s => s.OwnerId == ownerId && s.Id == receiptId, token);
     }

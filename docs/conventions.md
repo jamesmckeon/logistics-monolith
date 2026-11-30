@@ -30,10 +30,31 @@ order.StartAllocating(DateTimeOffset.UtcNow);
 
 ---
 
+## Repeated values
+
+- **A string or number that appears in more than one place is a constant**, declared once where it
+  belongs and used everywhere else, so the places can't drift apart. A value used in only one place
+  stays a literal: not every string needs a constant.
+
+```csharp
+// Good — the configuration names the constraint once; the catch uses that name
+builder.HasKey(s => s.SkuId).HasName(PrimaryKeyName);
+// …
+ConstraintName: SkuRecordConfiguration.PrimaryKeyName
+
+// Avoid — the same name typed twice; renaming one silently breaks the catch
+builder.HasKey(s => s.SkuId).HasName("pk_skus");
+// …
+ConstraintName: "pk_skus"
+```
+
+---
+
 ## Schema changes
 
-Schema changes are Liquibase changesets, written in SQL, in `db/changelog/<module>/changes/`: one
-file per change, named `yyyyMMddHHmm-description.sql`. EF Core maps and queries; it doesn't migrate.
+Schema changes are Liquibase changesets, written in SQL, in `db/changelog/<schema>/changes/`, the
+folder named after the schema (Ordering's is `orders`): one file per change, named
+`yyyyMMddHHmm-description.sql`. EF Core maps and queries; it doesn't migrate.
 
 - **Expand, then contract.** Every change leaves the schema working for the code running now.
   Drops and renames wait until no code on any environment uses the old structure; track each one
@@ -103,6 +124,14 @@ ADR-0003 (authorization) apply alongside these.
 - **The DbContext implements the module's repository interfaces**, and each interface is
   registered against the same scoped instance, so they all share one change tracker. Don't
   register a separate repository class per interface.
+- **An integration event handler can write through its own event-subscriber DbContext**, so the
+  module's repository interfaces, and the types they use, don't have to change only to suit
+  Wolverine, which needs a handler's parameter types to be public. The context is public, its sets
+  are `internal` and map only the tables the handler writes, with the module's existing
+  configurations, and it implements no repository interfaces. The handler takes it as a parameter,
+  is marked `[Transactional(typeof(…))]` and saves through it; `Add{Module}` registers it with
+  `AddModuleDbContext`. It suits a handler that stores a copy of another module's data, such as a
+  SKU from Master Data.
 - **Repositories may save.** Add an `IUnitOfWork`, interface and implementation both in
   `Infrastructure/Common/`, only when a handler needs to control when changes are saved, such as
   saving more than once in a request.
@@ -112,9 +141,6 @@ ADR-0003 (authorization) apply alongside these.
   been needed yet; add them when a story does.
 - **Concurrency is handled case by case**, with a comment saying why the case needs it: an
   optimistic concurrency check, a row lock, a unique index or a single atomic statement.
-- **A unique-key violation is caught by `SqlState` and a constraint-name constant**:
-  `PostgresErrorCodes.UniqueViolation` and a constant such as
-  `OrderRecordConfiguration.OwnerReferenceIndexName`, never a string written at the catch.
 - **The schema name is `InfrastructureSettings.SchemaName`.** The module registers its context with
   `AddModuleDbContext<TContext>(configuration, InfrastructureSettings.SchemaName)`, and the context
   calls `HasDefaultSchema(InfrastructureSettings.SchemaName)` and `ApplyConfigurationsFromAssembly`.
@@ -132,9 +158,10 @@ ADR-0003 (authorization) apply alongside these.
   Handlers and queries are registered as their own scoped classes, without an interface.
 - **Settings are bound with `AddOptions<T>().Bind(…).Validate(…).ValidateOnStart()`**, so a missing
   or malformed setting stops the app at startup instead of failing the first request.
-- **A module that handles integration events adds its assembly to Wolverine's discovery** in
-  `Program.cs` (`opts.Discovery.IncludeAssembly(…)`). Wolverine finds handlers only in the
-  assemblies it's given.
+- **A module configures its own Wolverine handling in `Add{Module}`**, through
+  `services.ConfigureWolverine(…)`: it adds its assembly to discovery
+  (`opts.Discovery.IncludeAssembly(…)`; Wolverine finds handlers only in the assemblies it's given)
+  and its own error policies. `Program.cs` holds only configuration that applies to every module.
 
 ### Routes
 
@@ -332,6 +359,7 @@ entries are kept; try again." plus "Reference: …" when there is one.
 - [ ] Domain dates are `AppDateTime` or `NonFutureDateTime`
 - [ ] The current time comes from `AppDateTime.Now`, read in application code
 - [ ] Integration events carry `DateTimeOffset`; handlers wrap it in `AppDateTime`
+- [ ] A string or number used in more than one place is a constant; one used once stays a literal
 - [ ] Schema changes are expand changesets, with no `--rollback`; a contraction has its own issue
 - [ ] A fault in prod's schema is fixed by a new changeset, never by rolling prod back
 - [ ] Applied changesets are never edited; a fix is a new changeset

@@ -16,6 +16,9 @@ using Throughline.Modules.Inventory.Domain.Inventory;
 using Throughline.Modules.Inventory.Domain.Owners;
 using Throughline.Modules.Inventory.Infrastructure.Common;
 using Throughline.Modules.Inventory.Infrastructure.Db;
+using Throughline.Modules.Inventory.Infrastructure.Events;
+using Wolverine;
+using Wolverine.ErrorHandling;
 
 namespace Throughline.Modules.Inventory.Presentation;
 
@@ -26,6 +29,15 @@ public static class InventoryExtensions
     public static IServiceCollection AddInventory(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddModuleDbContext<InventoryDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<SubscriberDbContext>(configuration, InfrastructureSettings.SchemaName);
+
+        services.ConfigureWolverine(opts =>
+        {
+            opts.Discovery.IncludeAssembly(typeof(InventoryExtensions).Assembly);
+            // a duplicate sku written by a received integration event is "ok", i.e., not an error that needs
+            // to bubble up
+            opts.OnException<SkuExistsException>().Discard();
+        });
 
         // Forward each interface the context implements to the same scoped instance.
         // AddScoped<TInterface, InventoryDbContext>() would build a separate context per

@@ -6,12 +6,15 @@ namespace Throughline.Modules.Receiving.Infrastructure.Db.Configurations;
 
 internal sealed class SkuRecordConfiguration : IEntityTypeConfiguration<SkuRecord>
 {
+    public const string PrimaryKeyName = "pk_skus";
+    public const string OwnerSkuCodeIndexName = "ix_skus_owner_id_sku_code";
+
     public void Configure(EntityTypeBuilder<SkuRecord> builder)
     {
         builder.ToTable("skus");
 
         // SKU ids are assigned by the SKU master, never generated here.
-        builder.HasKey(s => s.SkuId).HasName("pk_skus");
+        builder.HasKey(s => s.SkuId).HasName(PrimaryKeyName);
         builder.Property(s => s.SkuId).HasColumnName("sku_id").HasColumnType("uuid").ValueGeneratedNever();
 
         builder.Property(s => s.OwnerId).HasColumnName("owner_id");
@@ -23,6 +26,6 @@ internal sealed class SkuRecordConfiguration : IEntityTypeConfiguration<SkuRecor
         // the owner + code lookup when a delivery is received.
         builder.HasIndex(s => new { s.OwnerId, s.SkuCode })
             .IsUnique()
-            .HasDatabaseName("ix_skus_owner_id_sku_code");
+            .HasDatabaseName(OwnerSkuCodeIndexName);
     }
 }
