@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using Throughline.Modules.MasterData.Contracts.Events;
 using Throughline.Modules.Receiving.Infrastructure.Db;
+using Throughline.Modules.Receiving.Infrastructure.Db.Configurations;
 using Throughline.Modules.Receiving.Infrastructure.Db.Models;
 using Wolverine.Attributes;
 
@@ -45,7 +46,7 @@ public sealed class SkuAddedHandler
             ex.InnerException is PostgresException
             {
                 SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: "ix_skus_owner_id_sku_code" or "pk_skus"
+                ConstraintName: SkuRecordConfiguration.OwnerSkuCodeIndexName or SkuRecordConfiguration.PrimaryKeyName
             })
         {
             logger.LogInformation("SKU code {SkuCode} already exists for Owner id {OwnerId}, " +

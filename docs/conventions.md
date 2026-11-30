@@ -30,6 +30,26 @@ order.StartAllocating(DateTimeOffset.UtcNow);
 
 ---
 
+## Repeated values
+
+- **A string or number that appears in more than one place is a constant**, declared once where it
+  belongs and used everywhere else, so the places can't drift apart. A value used in only one place
+  stays a literal: not every string needs a constant.
+
+```csharp
+// Good — the configuration names the constraint once; the catch uses that name
+builder.HasKey(s => s.SkuId).HasName(PrimaryKeyName);
+// …
+ConstraintName: SkuRecordConfiguration.PrimaryKeyName
+
+// Avoid — the same name typed twice; renaming one silently breaks the catch
+builder.HasKey(s => s.SkuId).HasName("pk_skus");
+// …
+ConstraintName: "pk_skus"
+```
+
+---
+
 ## Schema changes
 
 Schema changes are Liquibase changesets, written in SQL, in `db/changelog/<schema>/changes/`, the
@@ -339,6 +359,7 @@ entries are kept; try again." plus "Reference: …" when there is one.
 - [ ] Domain dates are `AppDateTime` or `NonFutureDateTime`
 - [ ] The current time comes from `AppDateTime.Now`, read in application code
 - [ ] Integration events carry `DateTimeOffset`; handlers wrap it in `AppDateTime`
+- [ ] A string or number used in more than one place is a constant; one used once stays a literal
 - [ ] Schema changes are expand changesets, with no `--rollback`; a contraction has its own issue
 - [ ] A fault in prod's schema is fixed by a new changeset, never by rolling prod back
 - [ ] Applied changesets are never edited; a fix is a new changeset

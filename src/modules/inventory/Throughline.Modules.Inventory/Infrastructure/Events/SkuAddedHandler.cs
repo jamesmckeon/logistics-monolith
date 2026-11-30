@@ -44,7 +44,7 @@ public sealed class SkuAddedHandler
             ex.InnerException is PostgresException
             {
                 SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: "ix_skus_owner_id_code" or "pk_skus"
+                ConstraintName: "ix_skus_owner_id_code" or SkuConfiguration.PrimaryKeyName
             })
         {
             logger.LogInformation("SKU code {SkuCode} already exists for Owner id {OwnerId}, " +
