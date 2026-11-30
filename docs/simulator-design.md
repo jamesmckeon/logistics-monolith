@@ -115,7 +115,7 @@ Written 2026-10-19 (step 1 revised the same day after tenant creation was refuse
 | Simulator tenant | `2ce2eb06-ef08-4a92-9bd5-7035a20fa695` (`jamesmckeon503gmail.onmicrosoft.com`), managed by a separate account |
 | Public client `throughline-simulator-users` | `3ab9525a-48a6-4c34-9e38-3269482fc765` |
 | Receivers | `receiver1`–`receiver3`, each with `Receiving` and `Owner.1` |
-| Delegated scope on `throughline-api` | created as `access_as-user` (hyphen); harmless, since clients request `.default` and the API checks roles |
+| Delegated scope on `throughline-api` | `access_as_user`; clients request `.default` and the API checks roles |
 | `throughline-api` account types | Multiple Entra ID tenants, allowed tenants: the simulator tenant only |
 
 **Cost:** $0. The tenant is Entra ID Free and holds no Azure resources.

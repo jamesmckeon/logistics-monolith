@@ -1,7 +1,12 @@
 # Test Conventions
 
-Conventions for **C# unit and integration tests** in this repo. These are binding when
-Claude writes, edits, or reviews tests. Stack: **NUnit 4** + **Moq**, targeting .NET 10.
+Conventions for the tests in this repo. These are binding when Claude writes, edits, or
+reviews tests.
+
+- **C# unit and integration tests:** NUnit 4 + Moq, targeting .NET 10. Everything from
+  "Test class" to its quick checklist.
+- **Web app tests** (`src/web`): Vitest + React Testing Library. See
+  [Web app tests](#web-app-tests).
 
 ---
 
@@ -123,12 +128,14 @@ _rateProvider.Verify(p => p.GetRate(It.IsAny<Lane>()), Times.Once);
   what is actually in effect for a given test — the reader can't see the real arrangement
   without cross-referencing `[SetUp]`. Each test should be self-contained.
 - Keep reusable **data** as `static readonly` fields (valid building blocks), but **wire
-  it per test** — small `GivenX(...)` helpers each test calls, and inputs passed per test.
+  it per test** — small helpers each test calls, and inputs passed per test.
+- **A helper that sets up a dependency is named `SetupX(...)`**, for what it sets up:
+  `SetupPickFees(…)`, `SetupFetchFailure(…)`. Don't name helpers `GivenX(...)`.
 
 ```csharp
 // Good — each test declares its own world; SetUp only builds mocks + _sut
-GivenPickFees(Sku1PickFee, Sku2PickFee);
-GivenZones(Zone);
+SetupPickFees(Sku1PickFee, Sku2PickFee);
+SetupZones(Zone);
 
 // Avoid — a SetUp default that half the tests override; the effective state is non-local
 ```
@@ -161,3 +168,84 @@ Assert.Multiple(() =>
 - [ ] `[SetUp]` builds only mocks + `_sut`; no default setup that tests override
 - [ ] Moq used; `It.IsAny` only where argument identity genuinely doesn't matter
 - [ ] `Assert.That` throughout; grouped assertions inside `Assert.Multiple`
+
+---
+
+## Web app tests
+
+Tests for the web app in `src/web`. Stack: **Vitest** with jsdom, **React Testing Library**,
+**user-event** and **jest-dom**. `npm test` runs them all; Validate Merge runs it on every pull
+request.
+
+### Files and names
+
+- **A test file sits beside the file it tests**, named after it: `api.ts` → `api.test.ts`,
+  `AddSkuScreen.tsx` → `AddSkuScreen.test.tsx`.
+- **`describe` names the component or function under test; `it` says what happens, as a
+  sentence.** Name a screen's test for what the person sees or does, not for how the code does it.
+
+```ts
+describe('AddSkuScreen', () => {
+  it('chooses the owner already when there is only one', async () => { /* … */ })
+})
+```
+
+### Structure
+
+- **Arrange / Act / Assert, separated by blank lines**, with no `// Arrange` comments, as for C#.
+- **One behaviour per test.** Variations of one behaviour use `it.each`.
+- **No conditionals or loops in a test body** that decide what's asserted.
+- **Several `expect`s are fine when together they describe one outcome**, such as a page's title,
+  its message and what it no longer shows.
+
+### Arrangement
+
+- **Each test arranges its own world by calling small helpers.** `beforeEach` sets up nothing a
+  test depends on; `src/testing/setup.ts` only cleans up after each test.
+- **A helper that sets up a dependency is named `setupX(...)`**, for what it sets up:
+  `setupFetchResponse(…)`, `setupFetchFailure(…)`, `setupGetOwners(…)`. **A helper that puts the
+  person in a state is a plain verb:** `signIn(…)`. Don't name helpers `givenX(...)`.
+- **A helper returns the mocks a test checks**, such as `const { loginRedirect } = signIn(account)`.
+- Reusable **data** is a `const` at the top of the file (an owner, an account), passed to helpers
+  per test.
+
+### Rendering and finding things
+
+- **Render through `src/testing/render`**, which wraps the component in `FluentProvider` with
+  Throughline's theme and a `QueryClientProvider`, as the app does. Each render gets a fresh
+  `QueryClient`, with the app's settings, so nothing one test loaded is cached for the next.
+- **Find elements as the person does:** by role and accessible name (`getByRole('button',
+  { name: 'Try again' })`) or by the exact text on the screen. Not by class, test ID or
+  component internals.
+- **Use the screen's exact wording** from the design or the API in assertions, so a test fails if
+  the wording drifts.
+- `findBy…` waits for something that appears after a call; `queryBy…` checks that something
+  isn't there.
+- **Interact through `userEvent`**, not `fireEvent`, so clicks and typing behave as in a browser.
+
+### Mocking
+
+- **Mock a module with `vi.mock`**: `@azure/msal-react`, or the screen's API module
+  (`masterDataApi`). Set what it returns in a `setupX` helper with `vi.mocked(…)`.
+- **Give `vi.mock` a factory for a module that reads the environment's settings**
+  (`vi.mock('./masterDataApi', () => ({ getOwners: vi.fn() }))`). Without one, Vitest loads the
+  real module to copy its shape, and `src/config/env.ts` throws because tests have no `.env`. A
+  test that needs a real export from such a module, such as `ApiError`, mocks
+  `src/config/env` itself instead.
+- **Replace `fetch` with `vi.stubGlobal`**, and undo it with `vi.unstubAllGlobals()` in
+  `afterEach`.
+- **Pin the arguments a test cares about:** `toHaveBeenCalledExactlyOnceWith(expected)`.
+  `expect.objectContaining` is for when part of an argument can't be known, such as the abort
+  signal `fetch` is given; `expect.anything()` is reserved for exceptional cases, as `It.IsAny` is
+  for C#.
+
+### Web quick checklist
+
+- [ ] Test file beside the file it tests, named `<file>.test.ts(x)`
+- [ ] `describe` names the unit; `it` is a sentence saying what happens
+- [ ] AAA phases separated by blank lines; no phase comments
+- [ ] Each test calls its own helpers; `setupX` for dependencies, verbs for the person's state
+- [ ] Rendered through `src/testing/render`; elements found by role or visible text
+- [ ] Interactions through `userEvent`
+- [ ] `vi.mock` with a factory for modules that read settings; `fetch` stubbed and unstubbed
+- [ ] Arguments pinned with `toHaveBeenCalledExactlyOnceWith`; `expect.anything()` only when it can't be pinned
