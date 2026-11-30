@@ -12,7 +12,7 @@ generated. The backlog, stories, reviews, and decision register live alongside i
 `.claude/`.
 
 Test conventions live in @../docs/testing.md — follow them when writing, editing, or reviewing
-C# unit and integration tests.
+C# unit and integration tests and the web app's tests.
 
 Code conventions live in @../docs/conventions.md — follow them when writing, editing, reviewing,
 or proposing C# production code.
