@@ -2,13 +2,13 @@
 <!-- What changes and why. -->
 Closes #
 
-## Deploy needed
-<!-- Tick all that apply. Schema always ships before the API. -->
-- [ ] **DB**: changesets under `db/changelog/` → Deploy DB, then Deploy API
-- [ ] **API**: changes under `src/` → Deploy API
-- [ ] **Container app settings**: new or changed environment variables or secrets. Deploy API changes only the image, so list each setting and set it by hand before the deploy:
-- [ ] **Simulator**: deploys by itself on merge to main
-- [ ] **None**: docs, tests or CI only
+## Workflows to run
+<!-- Tick each one this PR needs. Run them in this order: the (QA) versions on this branch before merge, the (prod) versions after. -->
+- [ ] Deploy DB
+- [ ] Deploy API
+- [ ] Deploy Web
+
+The simulator deploys automatically on merge to main when its code changes.
 
 ### If DB
 Follows [docs/conventions.md](https://github.com/jamesmckeon/logistics-monolith/blob/main/docs/conventions.md#schema-changes).
@@ -17,9 +17,6 @@ Follows [docs/conventions.md](https://github.com/jamesmckeon/logistics-monolith/
 - [ ] Risky change: the reversal changeset is written and tested on QA (ADR-0004)
 
 ## QA
-- [ ] Deployed to QA: Deploy DB (QA) first if the schema changed, then Deploy API (QA)
-- QA commit SHA:
-- What I checked on QA:
-
-## After merge
-- [ ] Prod deploys done, in the order ticked above
+- [ ] Deployed to QA
+- New manual test cases:
+- Existing manual test cases to run:
