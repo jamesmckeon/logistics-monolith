@@ -1,6 +1,6 @@
 ---
 name: design-issue
-description: Functional design for a GitHub issue. For a UI issue - use cases, a clickable mockup of every screen state, validation and traceability to its acceptance criteria, plus the API contract the screen needs if the backend issue lacks one. For a backend issue - the contract callers and other modules build against - routes, announcements to other modules, permissions and what callers can count on. Analysis and design only; never changes code or repo files.
+description: Functional design for a GitHub issue. For a UI issue - use cases, a clickable mockup of every screen state, validation and traceability to its acceptance criteria, plus the API contract the screen needs if the backend issue lacks one. For a backend issue - the black-box HTTP contract callers build against, one section per endpoint - route, authorization, request body, params, responses and scenarios. Analysis and design only; never changes code or repo files.
 argument-hint: "[issue-number]"
 arguments: [issue]
 disable-model-invocation: true
@@ -27,7 +27,7 @@ These hold for the whole time this skill runs, whatever is asked mid-way:
 - **No implementation and no technical design.** No component names, state management,
   styling, libraries or file layout. The one technical artifact is the contract: in UI design,
   the routes the screen needs and only when they're missing (step 4); in API design, the
-  issue's contract (step 4), limited to what callers and other modules see. No classes,
+  issue's contract (step 4), limited to what callers see. No classes,
   tables, locking or other internals. If asked to implement, say that's outside this skill.
   The mockup's look is illustration, not design (see "Mockup").
 - **GitHub changes only after explicit approval** (see "Approve"). Reading issues needs no
@@ -48,11 +48,10 @@ Read, don't ask:
   the module the backend sibling touches, authorization, how `OwnerId` is scoped.
 - Any existing UI code and its conventions. There may be none yet; don't invent a design
   system or component library.
-- For a backend issue: the UI sibling's `## Design`, if it has one; the integration events
-  the module publishes or handles, and the modules on the other side of them
-  (`*.Contracts/Events/`, `Infrastructure/Events/`); and **API modules and endpoints** in
-  `docs/conventions.md`, which settles routes, requests and responses, errors, permissions and
-  integration events. Apply it; don't ask about it or design it again.
+- For a backend issue: the UI sibling's `## Design`, if it has one, and **API modules and
+  endpoints** in `docs/conventions.md`, which settles routes, requests and responses, errors
+  and permissions. Apply it; don't ask about it or design it again. Read code only to see
+  whether a route already exists (API design, step 2), never for how it behaves.
 - The project rules: `.claude/CLAUDE.md` and `docs/conventions.md`, especially **Web app screens**. That section settles how every screen
   handles business rules, 401 and 403, and failures to reach the API. Apply it; don't ask about
   it or design it again.
@@ -81,7 +80,8 @@ Decide what kind of issue this is before any analysis:
 | The issue | Do |
 |---|---|
 | Says `Developer: UI`, or its criteria describe what a user sees or does on a screen | Continue with **UI design** |
-| Says `Developer: Backend`, or its criteria describe what a caller can read or do through the API, or what other modules are told | Continue with **API design** |
+| Says `Developer: Backend`, or its criteria describe what a caller can read or do through the API | Continue with **API design** |
+| Is only about integration events other modules are told, with no routes | Say in one line that this skill doesn't design integration events yet, stop |
 | Is a parent with UI or backend sub-issues | Name the sub-issues, suggest `/design-issue <n>` for each, stop |
 | Has no acceptance criteria | Suggest `/intake-issue $issue` first, stop |
 | Is only data, infrastructure or tooling work, with nothing a caller or another module sees | Say in one line that this skill designs UI and API issues only, stop |
@@ -291,23 +291,32 @@ left (or one line saying none are):
 
 ## API design
 
-### 2. Draft the operations and ask
+The contract is black box: what an HTTP caller sends and gets back, seen from the caller's
+side. It holds no rationale ("because…", why one verb rather than another), no internals
+(storage, class or policy names, where a value comes from) and nothing a caller can't observe.
+Behaviour comes from the issue, `docs/conventions.md` and the expert's answers, not from
+reading code.
+
+The bar: a developer has enough to **begin** building each endpoint, asking for clarification
+as they go. Don't chase completeness past that.
+
+Integration events aren't designed here; they'll get a template of their own. When the issue's
+criteria call for events as well as routes, design the routes and name the events under the
+issue's `## Not settled` as not yet designed.
+
+### 2. Draft the endpoints and ask
 
 #### Contract status
 
-Work out, for each route and announcement the issue's criteria call for, whether its contract
-exists:
+For each route the issue's criteria call for, work out whether its contract exists:
 
-- **Built**: it's in the code. Design against it as is; changing it is a proposed scope change.
-- **Drafted**: this issue's `## Contract` section describes it (not just the placeholder
-  saying it will be posted), for example drafted by the UI sibling's design. Keep it; it may
+- **Built**: the route is mapped in the module's `Presentation/{Module}Extensions.cs`. Read the
+  code only to see whether a route exists, never for how it behaves. Design against it as is;
+  changing it is a proposed scope change.
+- **Drafted**: the issue already describes it, in this template or another shape, for example
+  drafted by the UI sibling's design. Keep its content, rewritten into the template; it may
   change under "Sharing the contract with a UI design".
-- **Missing**: drafted in step 4.
-
-An announcement belongs to the issue whose module sends it. An issue that handles another
-module's announcement designs against the sender's contract. If the sender's `## Contract`
-doesn't describe it yet, say so, suggest `/design-issue <sender>` first, and continue; never
-draft in the sender's issue.
+- **Missing**: drafted here.
 
 If the issue has a UI sibling with no approved design yet, say once that designing the screen
 first keeps the contract to what the screen reads, and continue.
@@ -320,107 +329,124 @@ Send one message:
 ## #<n> <title>: API design, round 1
 
 Contract: <for each route: built, drafted or missing>
-Announcements: <sends … | handles … from #<n> | none>
+Callers: <who calls, as the issue names them: a screen (#<n>), a service or a person>
 
-Callers and listeners
-- <who calls or listens, as the issue names them: a screen (#<n>), a module (#<n>), a service or person>
-
-Operations
-| Operation | Serves |
-
-<a scenario for each operation, see "Scenarios" below>
+<each endpoint, rough, in the endpoint template below>
 
 Questions
 - Q1 <question> Suggested: <answer>, because <one line>
 ```
 
-The operations and their scenarios are the first question: a draft contract the expert can
-react to beats abstract questions. Keep it rough; it's there to be corrected.
+The rough endpoints are the first question: a draft the expert can react to beats abstract
+questions. Keep them rough; they're there to be corrected.
 
-#### Scenarios
-
-One per route and per announcement, only as formal as it needs to be.
-
-- **A route:** numbered steps, each what the caller does or what Throughline does in response,
-  in business terms ("refuses the SKU", not "throws"). The last step is the response.
-- **An announcement sent:** when it's sent, and when it's never sent; then, for each module
-  that listens, what it does with it.
-- **An announcement handled:** what this module records or does when told; what it does when
-  told more than once; and what it does when master data it needs isn't there yet (set aside
-  and retried, not refused).
-- **Extensions** are keyed to the step where they happen (`2a`, `2b`), and give the condition
-  and the response or outcome: "2b. The owner already has the code → 409; nothing is added."
-  Refusals, missing access, another owner's item, a repeat after a timeout and two requests at
-  the same moment are extensions where they apply.
 - **Decide the contract yourself** where `docs/conventions.md` doesn't settle it: what each
-  response carries (only what a caller or listener reads), sort order, field names. Mark each
-  choice `[A<n>]` where it appears, citing its source where it has one, and go ahead on it
-  unless the expert says no.
-- **Say what callers can count on, never how.** "Two identical adds at the same moment: one is
-  added, the other refused as already exists", not "a unique index". Use the scale baseline in
-  `.claude/CLAUDE.md` unless the issue says otherwise.
+  response carries (only what a caller reads), sort order, field names. Mark each choice
+  `[A<n>]` where it appears, citing its source where it has one, and go ahead on it unless the
+  expert says no. The markers are for the rounds; they don't go into the issue.
+- **Ask what needs the business:** limits, who may do what, what happens on a repeat or a
+  clash. Questions follow the UI design's rules (step 2): at most 5 a round, numbered across
+  rounds, each with a suggested answer.
+- Use the scale baseline in `.claude/CLAUDE.md` unless the issue says otherwise.
 
-Questions follow the UI design's rules (step 2): business knowledge only, at most 5 a round,
-numbered across rounds, each with a suggested answer.
+#### Endpoint template
+
+Every endpoint and method gets this section, with these seven subsections in this order. Each is
+present even when it holds nothing; an empty one says "None."
+
+````
+## <what it does, as a verb phrase: "Discard dead letters">
+
+### Route
+
+`<METHOD> <path>`
+
+### Authorization
+
+- `<role>`
+
+### Headers
+
+| Header | Required | Rules | Matches |
+|---|---|---|---|
+
+### Request Body
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+
+<JSON example>
+
+### Query/Route Params
+
+| Parameter | In | Required | Rules | Matches |
+|---|---|---|---|---|
+
+### Responses
+
+| Status | When | Body |
+|---|---|---|
+
+<JSON example of a body, where its shape is worth showing>
+
+### Scenarios
+
+| Given | Then |
+|---|---|
+````
+
+- **Route:** the method and the path, with path parameters in braces.
+- **Authorization:** the roles the caller needs, one per bullet. Nothing else.
+- **Headers:** every request header the endpoint reads, apart from the token. An owner-scoped
+  endpoint lists `owner_id` here (`docs/conventions.md`); a missing one, or one naming an owner
+  the caller doesn't hold, is a 403. Rules as for Request Body; Matches says what the header
+  selects.
+- **Request Body:** each field with its type, whether it's required and every rule it must
+  meet (limits, no duplicates, not blank), then a JSON example. Each rule is stated here, once.
+- **Query/Route Params:** every parameter, with `In` as Query or Route. Rules as for Request
+  Body; Matches says what the parameter selects.
+- **Responses:** one call, one response: each status code, the condition that produces it, and
+  the body. No effects on state, such as "nothing is added"; those are Scenarios.
+  - A 400 is one row, "A field breaks a rule in Headers, Request Body or Query/Route Params", answered
+    with problem details whose errors are keyed by field. The rules aren't repeated in it.
+  - A 404 or 409 body names what it refers to, with UPPER_SNAKE codes (`docs/conventions.md`).
+    Error wording is set when it's built, except where the conventions set it ("<field> is
+    required.").
+  - Another owner's item is a 404, never a 403.
+  - A body's shape is shown once, as a JSON example; another endpoint returning the same shape
+    refers to it ("One item, in the list's item shape").
+- **Scenarios:** what one response can't show: a repeat after a timeout, two calls at the same
+  moment, a partial failure, and effects on state or on other endpoints. Given is the
+  situation, Then the outcome. There's no When line: the endpoint is the When. A situation a
+  Responses row already covers isn't repeated here.
+
+**More sections when needed.** The seven are the minimum. Add a section to an endpoint, or one
+for the whole issue, when a developer needs something the seven can't hold. An added section
+never repeats what a standard section says.
 
 ### 3. Iterate
 
-After each reply, fold the answers into the design and re-show only what changed. Ask again
+After each reply, fold the answers into the endpoints and re-show only what changed. Ask again
 only about what's still open.
 
 Stop asking when:
 
-- every acceptance criterion maps to an operation, a response or an announcement,
-- every response and extension has a stated condition,
+- every acceptance criterion maps to a response or a scenario,
+- every response has its condition, and every header, field and parameter its rules,
 - where the UI sibling has an approved design, every screen action that reads or changes data
   has a route, and every response a route can give has a place on that screen, and
-- what's still unknown doesn't change the contract.
+- a developer could begin building each endpoint, asking as they go.
 
-Don't chase completeness past that point; leftovers go under the issue's `## Not settled`.
+Leftovers go under the issue's `## Not settled`.
 
 ### 4. Draft
 
-Send everything in one message: the contract, any proposed scope changes and the validation
-result.
+Send everything in one message: the endpoint sections, any proposed scope changes and the
+validation result.
 
-#### Contract
-
-Replaces the issue's `## Contract` section, or adds one when the issue has none. Include a
-subsection only if it adds something:
-
-```
-## Contract
-
-Follows the API as it is today: <the module's route group, the owner_id header, problem details
-keyed by field (docs/conventions.md)>. <A missing owner_id header, or one naming an owner the
-caller doesn't hold, gets 403.>
-
-### <what it does>
-`<METHOD> <route>`, header `owner_id` (or: no `owner_id` header)
-
-Request:   <fields, types, required>
-Responses:
-- <code>: <body>
-- 400: field errors: <field>: <each rule it can break>
-- 401 / 403 / 404 / 409: <when>
-
-### Integration event: <what happened>
-When: <when it's sent, and when it's never sent>
-Carries: <fields>
-Handled by:
-- <module (#n)>: <what it does with it>
-
-<Either module may be told about the same <thing> more than once.>
-
-### Integration event handled: <what happened>, from #<sender>
-<what this module records or does; told more than once; master data not there yet>
-```
-
-- **Routes use the same format whichever design drafts them**, so the UI design's routes and
-  the API design's read the same.
-- **A 400 lists each rule a field can break.** Its wording is set when it's built, except
-  where `docs/conventions.md` sets it ("<field> is required.").
-- **An announcement carries only what a module that handles it reads.**
+The endpoint sections replace the issue's existing contract, whether that's a `## Contract`
+section or endpoint and route sections already in the body, and go after the Depends on line.
+The issue's other sections stay as they are.
 
 #### Sharing the contract with a UI design
 
@@ -430,8 +456,8 @@ Whichever design runs first drafts the routes; the second finishes them:
 2. **A drafted route can change.** When the change affects what the UI sibling's approved
    design shows or handles, list the sibling under "Proposed scope changes" for
    `/design-issue <sibling>`. Never edit it.
-3. **The API design's additions are their own subsections** (the integration event sections),
-   so the routes a screen relies on stay recognisable.
+3. **A route the UI design drafted is rewritten into the endpoint template.** Its content
+   stays unless it changes under rule 2.
 
 #### Proposed scope changes
 
@@ -444,22 +470,24 @@ including a UI sibling's re-design, are listed only, never applied.
 Check the drafts before sending them, and fix what you can. Report only the problems that are
 left (or one line saying none are):
 
-- Every acceptance criterion is covered by a route, a response or an integration event, and
-  nothing in the contract falls outside the criteria except a proposed scope change.
-- The contract follows **API modules and endpoints** in `docs/conventions.md`. A route that
+- Every acceptance criterion is covered by a response or a scenario, and nothing in the
+  endpoints falls outside the criteria except a proposed scope change.
+- Every endpoint has the seven sections in order, an empty one saying "None.", and no added
+  section repeats a standard one.
+- Each rule is stated once: header, field and parameter rules in their tables, single-call outcomes in
+  Responses, everything else in Scenarios.
+- The endpoints follow **API modules and endpoints** in `docs/conventions.md`. A route that
   needs to depart from it is a proposed scope change, not a quiet exception.
 - Every route reads and changes only the named owner's data, another owner's item is not found,
   and access matches the issue.
-- Every announcement carries only what a module that handles it reads, and every module that
-  handles it is named with its issue.
-- The contract says what a caller or listener sees, not how it's achieved: no classes,
-  tables, locking or other internals.
+- It's black box: no rationale, no internals, nothing a caller can't observe.
 - Where the UI sibling has an approved design, every screen action that reads or changes data
   has a route, every response has a place on screen, and every change that affects it is
   listed.
-- The contract uses the same names for the same things as the issue, the UI design and the
-  code.
+- The endpoints use the same names for the same things as the issue, the UI design and any
+  built routes.
 - Every assumption is labelled, and cites its source where it has one.
+- A developer could begin building each endpoint from it, asking as they go.
 
 ## 5. Approve
 
@@ -483,8 +511,8 @@ Edit only the approved sections; keep the rest of each body exactly as it is.
    `gh issue edit <backend> --body-file -`. Then update #$issue: its `## Design` section, with
    the mockup link in place of any placeholder or earlier wireframes, and any approved criteria
    edits. Don't post the mockup as a comment.
-3. API design: update #$issue: its `## Contract` section, added after `## Depends on` when the
-   issue has none, and any approved criteria edits.
+3. API design: update #$issue: its endpoint sections, in place of its existing contract and
+   after the Depends on line, and any approved criteria edits.
 4. Report each updated issue as a link.
 
 If a step fails, stop. Say what was done and what wasn't, and ask how to continue. Don't retry
