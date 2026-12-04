@@ -103,14 +103,18 @@ builder.Host.UseWolverine(opts =>
         .Then.MoveToErrorQueue();
 
     // if service bus connection string is for the emulator, don't pass 
-    // a credential
+    // a credential; system queues are disabled bc wolverine won't have perms
+    // for creating topics and subscriptions in QA and Prod
     if (busConnection.Contains("Endpoint="))
     {
-        opts.UseAzureServiceBus(busConnection);
+        opts.UseAzureServiceBus(busConnection)
+            .SystemQueuesAreEnabled(false);
     }
     else
     {
-        opts.UseAzureServiceBus(busConnection, new DefaultAzureCredential());
+        opts.UseAzureServiceBus(busConnection, new DefaultAzureCredential())
+            .SystemQueuesAreEnabled(false);
+        ;
     }
 });
 

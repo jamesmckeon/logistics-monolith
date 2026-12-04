@@ -4,9 +4,18 @@
       {
         "Name": "sbemulatorns",
         "Queues": [],
-        "Topics": []
-      }
-    ],
+        "Topics": [
+          {
+            "Name": "order-confirmed",
+            "Subscriptions": [
+              {
+                "Name": "inventory"
+              }
+            ]
+          }
+        ]
+      }],
+      
     "Logging": {
       "Type": "File"
     }
