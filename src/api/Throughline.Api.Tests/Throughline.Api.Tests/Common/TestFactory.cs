@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Testcontainers.PostgreSql;
 using Throughline.Api.Tests.Common.Logging;
+using Wolverine;
 
 namespace Throughline.Api.Tests.Common;
 
@@ -20,13 +21,6 @@ namespace Throughline.Api.Tests.Common;
 internal sealed class TestFactory : WebApplicationFactory<Program>
 
 {
-    // Pulling the image (cold) and booting the container can take a while on a fresh
-    // CI runner, so startup gets a generous budget of its own.
-    private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
-
-    // Fail fast instead of hanging when Postgres is unresponsive mid-test.
-    private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
-
     private const string DbNetworkAlias = "postgres";
     private const string DbName = "throughline";
     private const string DbUser = "postgres";
@@ -39,6 +33,13 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
     // the mount point every other environment uses (see db/Dockerfile).
     private const string ChangelogMountPath = "/liquibase/changelog";
 
+    // Pulling the image (cold) and booting the container can take a while on a fresh
+    // CI runner, so startup gets a generous budget of its own.
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
+
+    // Fail fast instead of hanging when Postgres is unresponsive mid-test.
+    private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
+
     private static readonly string DbDirectory =
         Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "db");
 
@@ -50,14 +51,14 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
 
     private static readonly Lazy<Task> LiquibaseImageCreated = new(() => LiquibaseImage.CreateAsync());
 
-    private readonly INetwork _network = new NetworkBuilder()
-        .WithName(Guid.NewGuid().ToString())
-        .Build();
+    private readonly IReadOnlyDictionary<string, string> _appSettings;
 
     private readonly PostgreSqlContainer _dbContainer;
     private readonly IContainer _liquibaseContainer;
 
-    private readonly IReadOnlyDictionary<string, string> _appSettings;
+    private readonly INetwork _network = new NetworkBuilder()
+        .WithName(Guid.NewGuid().ToString())
+        .Build();
 
     public TestFactory(IReadOnlyDictionary<string, string> appSettings)
     {
@@ -147,6 +148,10 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         {
             builder.UseSetting(setting.Key, setting.Value);
         }
+
+        // test classes that use this factory won't be using the service bus 
+        // external wolverine transport
+        builder.ConfigureServices(svc => svc.DisableAllExternalWolverineTransports());
 
         // Requests run on the test's ExecutionContext, so NUnitLoggerProvider's TestContext.Progress
         // writes from request handling (e.g. GlobalExceptionHandler) are attributed to the test, not dropped.
