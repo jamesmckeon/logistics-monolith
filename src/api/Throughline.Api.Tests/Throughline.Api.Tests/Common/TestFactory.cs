@@ -168,10 +168,6 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
             builder.UseSetting(setting.Key, setting.Value);
         }
 
-        // test classes that use this factory won't be using the service bus 
-        // external wolverine transport
-        builder.ConfigureServices(svc => svc.DisableAllExternalWolverineTransports());
-
         // Requests run on the test's ExecutionContext, so NUnitLoggerProvider's TestContext.Progress
         // writes from request handling (e.g. GlobalExceptionHandler) are attributed to the test, not dropped.
         builder.UseTestServer(o => o.PreserveExecutionContext = true);

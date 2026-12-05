@@ -27,6 +27,7 @@ using Throughline.Modules.Receiving.Domain.Locations;
 using Throughline.Modules.Receiving.Infrastructure.Db;
 using Throughline.Modules.Receiving.Infrastructure.Db.Models;
 using Throughline.Modules.Receiving.Presentation;
+using Wolverine;
 using Wolverine.Tracking;
 using OrderingOrdersDbContext = Throughline.Modules.Ordering.Infrastructure.Orders.OrdersDbContext;
 using InventorySkuAddedHandler = Throughline.Modules.Inventory.Infrastructure.Events.SkuAddedHandler;
@@ -54,6 +55,8 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
     private static readonly Uri ReceivingSkuAddedQueue =
         new("local://throughline.modules.receiving.infrastructure.events.skuaddedhandler/");
 
+    protected override bool UsesServiceBus => true;
+
     // These tests span the modules (e.g. POST to Ordering -> OrderConfirmed -> Inventory), so every schema must
     // exist. Master data's changelog checks other modules' tables before one of its changes, so it comes last.
     protected override async Task MigrateAsync()
@@ -74,11 +77,15 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
 
         CreateOrderResponse? result = null;
 
-        await _testFactory.Services.ExecuteAndWaitAsync(async _ =>
+        Func<IMessageContext, Task> postOrder = async _ =>
         {
             var response = await OrderingTests.PostOrderAsync(_client, createOrderCommand, ownerId);
             result = await response.Content.ReadFromJsonAsync<CreateOrderResponse>();
-        });
+        };
+
+        await _testFactory.Services.TrackActivity()
+            .IncludeExternalTransports()
+            .ExecuteAndWaitAsync(postOrder);
 
         Assert.That(result, Is.Not.Null);
 
@@ -195,6 +202,36 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
             Is.EqualTo((masterSku.SkuId, ownerId, "HF-20417")));
     }
 
+    [TearDown]
+    public async Task TearDown()
+    {
+        await ResetAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        await using var scope = _testFactory.Services.CreateAsyncScope();
+
+        var inventoryContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        await inventoryContext.Orders.ExecuteDeleteAsync();
+        await inventoryContext.SkuReceipts.ExecuteDeleteAsync();
+        await inventoryContext.Skus.ExecuteDeleteAsync();
+
+        var receivingContext = scope.ServiceProvider.GetRequiredService<ReceivingDbContext>();
+        await receivingContext.DeliveryReceipts.ExecuteDeleteAsync();
+        await receivingContext.DeliverySubmissions.ExecuteDeleteAsync();
+        await receivingContext.Carriers.ExecuteDeleteAsync();
+        await receivingContext.HoldReasons.ExecuteDeleteAsync();
+        await receivingContext.Locations.ExecuteDeleteAsync();
+        await receivingContext.ReceiptNumberCounters.ExecuteDeleteAsync();
+        await receivingContext.Skus.ExecuteDeleteAsync();
+
+        var masterDataContext = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
+        await masterDataContext.Skus.ExecuteDeleteAsync();
+        await masterDataContext.ProductLines.ExecuteDeleteAsync();
+        await masterDataContext.Owners.ExecuteDeleteAsync();
+    }
+
     #region OrderConfirmedIntegrationEvent
 
     [Test]
@@ -214,6 +251,7 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
             1, orderId, AppDateTime.Now.Value, [orderLine], TestTokens.CallerId);
 
         var session = await _testFactory.Services.TrackActivity()
+            .IncludeExternalTransports()
             .DoNotAssertOnExceptionsDetected()
             .SendMessageAndWaitAsync(orderAllocatedEvent);
 
@@ -234,6 +272,7 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
             1, orderId, AppDateTime.Now.Value, [new OrderLineEventModel("TEST", 1)], TestTokens.CallerId);
 
         var session = await _testFactory.Services.TrackActivity()
+            .IncludeExternalTransports()
             .DoNotAssertOnExceptionsDetected()
             .DoNotAssertOnTimeout()
             .Timeout(TimeSpan.FromSeconds(3))
@@ -382,36 +421,6 @@ internal sealed class IntegrationEventTests : IntegrationTestsBase
     }
 
     #endregion
-
-    [TearDown]
-    public async Task TearDown()
-    {
-        await ResetAsync();
-    }
-
-    private async Task ResetAsync()
-    {
-        await using var scope = _testFactory.Services.CreateAsyncScope();
-
-        var inventoryContext = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-        await inventoryContext.Orders.ExecuteDeleteAsync();
-        await inventoryContext.SkuReceipts.ExecuteDeleteAsync();
-        await inventoryContext.Skus.ExecuteDeleteAsync();
-
-        var receivingContext = scope.ServiceProvider.GetRequiredService<ReceivingDbContext>();
-        await receivingContext.DeliveryReceipts.ExecuteDeleteAsync();
-        await receivingContext.DeliverySubmissions.ExecuteDeleteAsync();
-        await receivingContext.Carriers.ExecuteDeleteAsync();
-        await receivingContext.HoldReasons.ExecuteDeleteAsync();
-        await receivingContext.Locations.ExecuteDeleteAsync();
-        await receivingContext.ReceiptNumberCounters.ExecuteDeleteAsync();
-        await receivingContext.Skus.ExecuteDeleteAsync();
-
-        var masterDataContext = scope.ServiceProvider.GetRequiredService<MasterDataDbContext>();
-        await masterDataContext.Skus.ExecuteDeleteAsync();
-        await masterDataContext.ProductLines.ExecuteDeleteAsync();
-        await masterDataContext.Owners.ExecuteDeleteAsync();
-    }
 
 
     #region Helpers
