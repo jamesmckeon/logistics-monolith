@@ -10,4 +10,7 @@ public sealed record OrderConfirmedIntegrationEvent(
     Guid OrderId,
     DateTimeOffset CreatedOn,
     IReadOnlyCollection<OrderLineEventModel> Lines,
-    Guid? CreatedBy) : IntegrationEventBase(CreatedBy);
+    Guid? CreatedBy) : IntegrationEventBase(CreatedBy)
+{
+    public const string TopicName = "order-confirmed";
+}

@@ -114,7 +114,6 @@ builder.Host.UseWolverine(opts =>
     {
         opts.UseAzureServiceBus(busConnection, new DefaultAzureCredential())
             .SystemQueuesAreEnabled(false);
-        ;
     }
 });
 

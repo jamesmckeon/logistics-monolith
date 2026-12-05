@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Testcontainers.PostgreSql;
+using Testcontainers.ServiceBus;
 using Throughline.Api.Tests.Common.Logging;
 using Wolverine;
 
@@ -43,6 +44,9 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
     private static readonly string DbDirectory =
         Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "db");
 
+    private static readonly string ServiceBusDirectory =
+        Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "service-bus");
+
     // Built once per test run and shared by every class; Docker's layer cache makes rebuilds cheap.
     private static readonly IFutureDockerImage LiquibaseImage = new ImageFromDockerfileBuilder()
         .WithDockerfileDirectory(DbDirectory)
@@ -60,7 +64,9 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         .WithName(Guid.NewGuid().ToString())
         .Build();
 
-    public TestFactory(IReadOnlyDictionary<string, string> appSettings)
+    private readonly IContainer? _serviceBusContainer;
+
+    public TestFactory(IReadOnlyDictionary<string, string> appSettings, bool usesServiceBus = false)
     {
         _appSettings = appSettings;
 
@@ -81,6 +87,14 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
             .WithBindMount(Path.Combine(DbDirectory, "changelog"), ChangelogMountPath, AccessMode.ReadOnly)
             .WithNetwork(_network)
             .Build();
+
+        if (usesServiceBus)
+        {
+            _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+                .WithAcceptLicenseAgreement(true)
+                .WithConfig(Path.Combine(ServiceBusDirectory, "config.json"))
+                .Build();
+        }
     }
 
     public async Task InitializeAsync()
@@ -98,6 +112,11 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         }
 
         await ApplyChangelogAsync(WolverineSchema, cts.Token);
+
+        if (_serviceBusContainer is not null)
+        {
+            await _serviceBusContainer.StartAsync(cts.Token);
+        }
     }
 
     /// <summary>
@@ -163,6 +182,16 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
             logging.AddProvider(new NUnitLoggerProvider());
             logging.SetMinimumLevel(LogLevel.Information);
         });
+
+        if (_serviceBusContainer is not null)
+        {
+            builder.UseSetting("ConnectionStrings:Azure-Service-Bus",
+                _serviceBusContainer.GetConnectionString());
+        }
+        else
+        {
+            builder.ConfigureServices(services => services.DisableAllExternalWolverineTransports());
+        }
     }
 
     public new async Task DisposeAsync()
@@ -172,5 +201,10 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         await _liquibaseContainer.DisposeAsync();
         await _dbContainer.DisposeAsync();
         await _network.DisposeAsync();
+
+        if (_serviceBusContainer is not null)
+        {
+            await _serviceBusContainer.DisposeAsync();
+        }
     }
 }
