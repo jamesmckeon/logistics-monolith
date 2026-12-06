@@ -17,6 +17,7 @@
         <PackageReference Include="NUnit3TestAdapter"/>
         <PackageReference Include="Testcontainers.PostgreSql"/>
         <PackageReference Include="WolverineFx.RuntimeCompilation"/>
+        <PackageReference Include="Testcontainers.ServiceBus"/>
     </ItemGroup>
 
     <ItemGroup>

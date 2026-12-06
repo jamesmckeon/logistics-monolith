@@ -1,3 +1,4 @@
+using Azure.Identity;
 using JasperFx;
 using JasperFx.Core;
 using OpenTelemetry.Logs;
@@ -15,6 +16,7 @@ using Throughline.Modules.Ordering.Presentation;
 using Throughline.Modules.Platform.Presentation;
 using Throughline.Modules.Receiving.Presentation;
 using Wolverine;
+using Wolverine.AzureServiceBus;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.ErrorHandling;
 using Wolverine.Postgresql;
@@ -53,20 +55,29 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.AddOpenApi();
 
-var cs = builder.Configuration.GetConnectionString("Throughline");
+var dbConnection = builder.Configuration.GetConnectionString("Throughline");
 
-if (string.IsNullOrWhiteSpace(cs))
+if (string.IsNullOrWhiteSpace(dbConnection))
 {
     throw new InvalidOperationException(
         "Connection string 'Throughline' is missing or empty. " +
         "Set ConnectionStrings:Throughline in configuration.");
 }
 
-builder.Services.AddThroughlineHealthChecks(cs);
+builder.Services.AddThroughlineHealthChecks(dbConnection);
+
+var busConnection = builder.Configuration.GetConnectionString("Azure-Service-Bus");
+
+if (string.IsNullOrWhiteSpace(busConnection))
+{
+    throw new InvalidOperationException(
+        "Connection string 'Azure-Service-Bus' is missing or empty. " +
+        "Set ConnectionStrings:Azure-Service-Bus in configuration.");
+}
 
 builder.Host.UseWolverine(opts =>
 {
-    opts.PersistMessagesWithPostgresql(cs, "wolverine");
+    opts.PersistMessagesWithPostgresql(dbConnection, "wolverine");
 
     // Liquibase builds and changes the "wolverine" tables (db/changelog/wolverine), so Wolverine
     // never changes the schema itself. With storage out of date it only logs a warning.
@@ -90,6 +101,20 @@ builder.Host.UseWolverine(opts =>
     opts.OnException<MissingDependencyException>()
         .ScheduleRetry(1.Minutes(), 5.Minutes(), 15.Minutes())
         .Then.MoveToErrorQueue();
+
+    // if service bus connection string is for the emulator, don't pass 
+    // a credential; system queues are disabled bc wolverine won't have perms
+    // for creating topics and subscriptions in QA and Prod
+    if (busConnection.Contains("Endpoint="))
+    {
+        opts.UseAzureServiceBus(busConnection)
+            .SystemQueuesAreEnabled(false);
+    }
+    else
+    {
+        opts.UseAzureServiceBus(busConnection, new DefaultAzureCredential())
+            .SystemQueuesAreEnabled(false);
+    }
 });
 
 builder.Services.AddHttpContextAccessor();

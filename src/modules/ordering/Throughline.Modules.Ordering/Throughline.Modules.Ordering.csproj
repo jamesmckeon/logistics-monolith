@@ -20,6 +20,7 @@
         <!-- Pin EF Core Relational: WolverineFx.EntityFrameworkCore pulls 10.0.4, the rest of the
              stack is on 10.0.11. Unify on 10.0.11 to resolve the version conflict (MSB3277). -->
         <PackageReference Include="Microsoft.EntityFrameworkCore.Relational"/>
+        <PackageReference Include="WolverineFx.AzureServiceBus"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -14,7 +14,10 @@ using Throughline.Modules.Ordering.Application.CreateOrder;
 using Throughline.Modules.Ordering.Application.Models;
 using Throughline.Modules.Ordering.Application.Queries;
 using Throughline.Modules.Ordering.Auth;
+using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Infrastructure.Orders;
+using Wolverine;
+using Wolverine.AzureServiceBus;
 
 namespace Throughline.Modules.Ordering.Presentation;
 
@@ -33,6 +36,13 @@ public static class OrderingExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(OrderingPolicies.CreateOrder, p => p.RequireRole(ThroughlineRoles.OrderIntakeIntegrator))
             .AddPolicy(OrderingPolicies.ReadOrder, p => p.RequireRole(ThroughlineRoles.OrderIntakeIntegrator));
+
+        services.ConfigureWolverine(opts =>
+        {
+            opts.PublishMessage<OrderConfirmedIntegrationEvent>()
+                .ToAzureServiceBusTopic(OrderConfirmedIntegrationEvent.TopicName)
+                .UseDurableOutbox();
+        });
 
         return services;
     }

@@ -17,7 +17,9 @@ using Throughline.Modules.Inventory.Domain.Owners;
 using Throughline.Modules.Inventory.Infrastructure.Common;
 using Throughline.Modules.Inventory.Infrastructure.Db;
 using Throughline.Modules.Inventory.Infrastructure.Events;
+using Throughline.Modules.Ordering.Contracts.Events;
 using Wolverine;
+using Wolverine.AzureServiceBus;
 using Wolverine.ErrorHandling;
 
 namespace Throughline.Modules.Inventory.Presentation;
@@ -37,6 +39,9 @@ public static class InventoryExtensions
             // a duplicate sku written by a received integration event is "ok", i.e., not an error that needs
             // to bubble up
             opts.OnException<SkuExistsException>().Discard();
+            opts.ListenToAzureServiceBusSubscription("inventory")
+                .FromTopic(OrderConfirmedIntegrationEvent.TopicName)
+                .UseDurableInbox();
         });
 
         // Forward each interface the context implements to the same scoped instance.

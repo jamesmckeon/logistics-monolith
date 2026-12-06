@@ -20,6 +20,12 @@ internal abstract class IntegrationTestsBase
     protected virtual IDictionary<string, string> AuthSettings => TestTokens.HostSettings;
 
     /// <summary>
+    ///     Whether the class's host runs the Service Bus emulator. False by default, so the host
+    ///     turns off every transport outside the process.
+    /// </summary>
+    protected virtual bool UsesServiceBus => false;
+
+    /// <summary>
     ///     Settings specific to the class under test, e.g. a module's configuration. Empty by default.
     ///     These are applied on top of <see cref="AuthSettings" />.
     /// </summary>
@@ -40,7 +46,7 @@ internal abstract class IntegrationTestsBase
             settings[setting.Key] = setting.Value;
         }
 
-        _testFactory = new TestFactory(settings);
+        _testFactory = new TestFactory(settings, UsesServiceBus);
         await _testFactory.InitializeAsync();
         _client = _testFactory.CreateClient();
         await MigrateAsync();

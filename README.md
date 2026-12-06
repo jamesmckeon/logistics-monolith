@@ -46,7 +46,7 @@ is green.
 
 Needs the .NET 10 SDK and Docker.
 
-**1. Start Postgres**
+**1. Start Postgres and Service Bus**
 
 ```bash
 docker compose up -d
@@ -54,6 +54,19 @@ docker compose up -d
 
 This also starts the Aspire dashboard at <http://localhost:18888>, where the API's traces and
 logs show up.
+
+It also starts the Azure Service Bus emulator, with the SQL Server it stores messages in, for the
+integration events that go through Service Bus. Its topics and subscriptions are declared in
+[service-bus/config.json](service-bus/config.json), because the API never creates them. After
+changing that file, restart the emulator:
+
+```bash
+docker compose restart servicebus-emulator
+```
+
+The emulator keeps no messages across a restart. SQL Server's image is for `amd64` only, so on an
+Apple silicon Mac Docker runs it under emulation. The API connects with the emulator's connection
+string in `appsettings.Development.json`.
 
 **2. Create the schemas.** Liquibase builds each module's tables, and Wolverine's, from its
 changelog in `db/changelog`, using the Liquibase image defined in `db/Dockerfile`. This script
@@ -110,6 +123,7 @@ dotnet test
 ```
 
 The integration tests start their own Postgres through Testcontainers, so Docker has to be
-running. `dotnet test --filter "Category=Unit"` runs the unit tests alone.
+running. The integration event tests also start their own Service Bus emulator, with the same
+`service-bus/config.json`. `dotnet test --filter "Category=Unit"` runs the unit tests alone.
 
 The web app's tests run from `src/web` with `npm test`.

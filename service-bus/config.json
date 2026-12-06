@@ -1,0 +1,23 @@
+{
+  "UserConfig": {
+    "Namespaces": [
+      {
+        "Name": "sbemulatorns",
+        "Queues": [],
+        "Topics": [
+          {
+            "Name": "order-confirmed",
+            "Subscriptions": [
+              {
+                "Name": "inventory"
+              }
+            ]
+          }
+        ]
+      }],
+      
+    "Logging": {
+      "Type": "File"
+    }
+  }
+}

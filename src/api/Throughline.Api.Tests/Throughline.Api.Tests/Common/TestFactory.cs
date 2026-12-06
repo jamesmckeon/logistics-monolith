@@ -10,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Testcontainers.PostgreSql;
+using Testcontainers.ServiceBus;
 using Throughline.Api.Tests.Common.Logging;
+using Wolverine;
 
 namespace Throughline.Api.Tests.Common;
 
@@ -20,13 +22,6 @@ namespace Throughline.Api.Tests.Common;
 internal sealed class TestFactory : WebApplicationFactory<Program>
 
 {
-    // Pulling the image (cold) and booting the container can take a while on a fresh
-    // CI runner, so startup gets a generous budget of its own.
-    private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
-
-    // Fail fast instead of hanging when Postgres is unresponsive mid-test.
-    private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
-
     private const string DbNetworkAlias = "postgres";
     private const string DbName = "throughline";
     private const string DbUser = "postgres";
@@ -39,8 +34,18 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
     // the mount point every other environment uses (see db/Dockerfile).
     private const string ChangelogMountPath = "/liquibase/changelog";
 
+    // Pulling the image (cold) and booting the container can take a while on a fresh
+    // CI runner, so startup gets a generous budget of its own.
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
+
+    // Fail fast instead of hanging when Postgres is unresponsive mid-test.
+    private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
+
     private static readonly string DbDirectory =
         Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "db");
+
+    private static readonly string ServiceBusDirectory =
+        Path.Combine(CommonDirectoryPath.GetSolutionDirectory().DirectoryPath, "service-bus");
 
     // Built once per test run and shared by every class; Docker's layer cache makes rebuilds cheap.
     private static readonly IFutureDockerImage LiquibaseImage = new ImageFromDockerfileBuilder()
@@ -50,16 +55,18 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
 
     private static readonly Lazy<Task> LiquibaseImageCreated = new(() => LiquibaseImage.CreateAsync());
 
-    private readonly INetwork _network = new NetworkBuilder()
-        .WithName(Guid.NewGuid().ToString())
-        .Build();
+    private readonly IReadOnlyDictionary<string, string> _appSettings;
 
     private readonly PostgreSqlContainer _dbContainer;
     private readonly IContainer _liquibaseContainer;
 
-    private readonly IReadOnlyDictionary<string, string> _appSettings;
+    private readonly INetwork _network = new NetworkBuilder()
+        .WithName(Guid.NewGuid().ToString())
+        .Build();
 
-    public TestFactory(IReadOnlyDictionary<string, string> appSettings)
+    private readonly IContainer? _serviceBusContainer;
+
+    public TestFactory(IReadOnlyDictionary<string, string> appSettings, bool usesServiceBus = false)
     {
         _appSettings = appSettings;
 
@@ -80,6 +87,14 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
             .WithBindMount(Path.Combine(DbDirectory, "changelog"), ChangelogMountPath, AccessMode.ReadOnly)
             .WithNetwork(_network)
             .Build();
+
+        if (usesServiceBus)
+        {
+            _serviceBusContainer = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+                .WithAcceptLicenseAgreement(true)
+                .WithConfig(Path.Combine(ServiceBusDirectory, "config.json"))
+                .Build();
+        }
     }
 
     public async Task InitializeAsync()
@@ -97,6 +112,11 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         }
 
         await ApplyChangelogAsync(WolverineSchema, cts.Token);
+
+        if (_serviceBusContainer is not null)
+        {
+            await _serviceBusContainer.StartAsync(cts.Token);
+        }
     }
 
     /// <summary>
@@ -158,6 +178,16 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
             logging.AddProvider(new NUnitLoggerProvider());
             logging.SetMinimumLevel(LogLevel.Information);
         });
+
+        if (_serviceBusContainer is not null)
+        {
+            builder.UseSetting("ConnectionStrings:Azure-Service-Bus",
+                _serviceBusContainer.GetConnectionString());
+        }
+        else
+        {
+            builder.ConfigureServices(services => services.DisableAllExternalWolverineTransports());
+        }
     }
 
     public new async Task DisposeAsync()
@@ -167,5 +197,10 @@ internal sealed class TestFactory : WebApplicationFactory<Program>
         await _liquibaseContainer.DisposeAsync();
         await _dbContainer.DisposeAsync();
         await _network.DisposeAsync();
+
+        if (_serviceBusContainer is not null)
+        {
+            await _serviceBusContainer.DisposeAsync();
+        }
     }
 }
