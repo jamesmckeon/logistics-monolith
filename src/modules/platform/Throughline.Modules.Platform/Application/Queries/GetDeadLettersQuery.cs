@@ -1,8 +1,6 @@
-using System.Text.Json;
 using Throughline.Common.Results;
 using Throughline.Modules.Platform.Application.Common;
 using Throughline.Modules.Platform.Application.Models;
-using Wolverine.Runtime.Serialization;
 
 namespace Throughline.Modules.Platform.Application.Queries;
 
@@ -36,7 +34,7 @@ internal sealed class GetDeadLettersQuery
     ///     Wolverine's replayable flag is true) and the message: the JSON inside the envelope stored in the row's
     ///     body.
     /// </returns>
-    public async Task<Result<DeadLetterListModel>> GetDeadLettersAsync(
+    public async Task<Result<ListModel<DeadLetterModel>>> GetDeadLettersAsync(
         int? ownerId, string? exceptionMessage, CancellationToken token)
     {
         var records = await _store.GetDeadLettersAsync(token);
@@ -44,14 +42,14 @@ internal sealed class GetDeadLettersQuery
         // A null SentAt sorts below any value, so descending order puts dead letters with no sent time last
         var deadLetters = records
             .Select(ToModel)
-            .Where(d => ownerId is null || HasOwner(d.Message, ownerId.Value))
+            .Where(d => ownerId is null || DeadLetterMessage.ReadOwnerId(d.Message) == ownerId)
             .Where(d => string.IsNullOrWhiteSpace(exceptionMessage)
                         || (d.ExceptionMessage?.Contains(exceptionMessage.Trim(), StringComparison.OrdinalIgnoreCase) ??
                             false))
             .OrderByDescending(d => d.SentAt)
             .ToArray();
 
-        return new DeadLetterListModel(deadLetters);
+        return new ListModel<DeadLetterModel>(deadLetters);
     }
 
     /// <summary>
@@ -79,29 +77,5 @@ internal sealed class GetDeadLettersQuery
             record.ExceptionType,
             record.ExceptionMessage,
             record.Replayable == true,
-            ReadMessage(record.Body));
-
-    /// <summary>
-    ///     Unpacks the envelope Wolverine serialized into the row's body and returns the message JSON inside it
-    /// </summary>
-    private static JsonElement? ReadMessage(byte[] body)
-    {
-        var data = EnvelopeSerializer.Deserialize(body).Data;
-
-        return data is null || data.Length == 0 ? null : JsonSerializer.Deserialize<JsonElement>(data);
-    }
-
-    private static bool HasOwner(JsonElement? message, int ownerId)
-    {
-        if (message is not { ValueKind: JsonValueKind.Object } json)
-        {
-            return false;
-        }
-
-        return json.EnumerateObject().Any(p =>
-            string.Equals(p.Name, "ownerId", StringComparison.OrdinalIgnoreCase)
-            && p.Value.ValueKind == JsonValueKind.Number
-            && p.Value.TryGetInt32(out var value)
-            && value == ownerId);
-    }
+            DeadLetterMessage.Read(record.Body));
 }

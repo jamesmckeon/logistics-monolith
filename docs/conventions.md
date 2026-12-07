@@ -32,7 +32,7 @@ order.StartAllocating(DateTimeOffset.UtcNow);
 
 ## Repeated values
 
-- **A string or number that appears in more than one place is a constant**, declared once where it
+- **A string or number that appears in more than two places is a constant**, declared once where it
   belongs and used everywhere else, so the places can't drift apart. A value used in only one place
   stays a literal: not every string needs a constant.
 
@@ -104,7 +104,7 @@ ADR-0003 (authorization) apply alongside these.
     under `Application/`, named for the action (`Application/AddSku/`) or for the feature it belongs
     to (`Application/DeadLetters/`).
   - `Application/Queries/` holds `{Get…}Query` classes; `Application/Models/` holds the
-    `{Thing}Model` types they return.
+    `{Thing}Model` types they return (guideline).
   - `Auth/{Module}Policies.cs` holds the policy names.
   - `Domain/` holds the domain, including repository interfaces. A module with no domain of its
     own, such as Platform, has no `Domain/`.
@@ -136,19 +136,16 @@ ADR-0003 (authorization) apply alongside these.
 - **Repositories may save.** Add an `IUnitOfWork`, interface and implementation both in
   `Infrastructure/Common/`, only when a handler needs to control when changes are saved, such as
   saving more than once in a request.
-- **Queries read straight from the DbContext.** A `{Get…}Query` projects rows into `{Thing}Model`
+- **Queries read straight from the DbContext (guideline).** A `{Get…}Query` projects rows into `{Thing}Model`
   types with `AsNoTracking`, without loading domain classes. Commands go through the domain and its
   repositories. A separate read store, projections, eventual consistency and event sourcing haven't
   been needed yet; add them when a story does.
-- **Concurrency is handled case by case**, with a comment saying why the case needs it: an
-  optimistic concurrency check, a row lock, a unique index or a single atomic statement.
-- **The schema name is `InfrastructureSettings.SchemaName`.** The module registers its context with
+- **The schema name is `InfrastructureSettings.SchemaName` (guideline).** The module registers its context with
   `AddModuleDbContext<TContext>(configuration, InfrastructureSettings.SchemaName)`, and the context
   calls `HasDefaultSchema(InfrastructureSettings.SchemaName)` and `ApplyConfigurationsFromAssembly`.
   Its changesets go in the folder named after the schema, such as `db/changelog/orders/` for
   Ordering.
-- **Value converters** for the module's value types live in `Infrastructure/Db/Converters/` and are
-  registered in the DbContext's `ConfigureConventions`.
+- **Value converters** for the module's value types live in `Infrastructure/Db/Converters/` if more than two converters are required and are registered in the DbContext's `ConfigureConventions`.
 
 ### Registering a module
 
@@ -177,11 +174,11 @@ ADR-0003 (authorization) apply alongside these.
 
 ### Requests and responses
 
-- **The request body binds straight to the `{Action}Command`.** There's no separate request class.
-- **Endpoints return the Application types:** `{Action}Result` and `{Thing}Model`. A
+- **The request body binds straight to the `{Action}Command`(guideline).** There's no separate request class.
+- **Endpoints return the Application types (guideline):** `{Action}Result` and `{Thing}Model`. A
   `{Action}Response` in `Presentation/` is added only when the HTTP shape has to differ from the
   Application type.
-- **A list is wrapped in an object** (`{ "deadLetters": [ … ] }`), so paging can be added later
+- **A list is wrapped in an object** (`{ "items": [ … ] }`), so paging can be added later
   without changing the response's shape.
 - **JSON uses the framework defaults**: camelCase property names. Dates are `DateTimeOffset`.
   Responses carry `OwnerId`.
@@ -189,16 +186,12 @@ ADR-0003 (authorization) apply alongside these.
   An enum's `ToString()` never goes into a response.
 - **Success codes:** a read answers 200. A create answers 201, with a `Location` header when the
   resource it created has a GET.
-- **Every endpoint declares its responses** for OpenAPI: typed results (`Results<Ok<T>,
-  NotFound<ProblemDetails>>`) when the lambda builds every response itself, or `.Produces<T>()`,
-  `.ProducesValidationProblem()` and `.ProducesProblem(statusCode)` when it returns
-  `ToFailureResponse()`, whose `IResult` OpenAPI can't see into.
 
 ### Errors
 
 - **Every error response is problem details:** 400, 404 and 409 included, and errors particular to
   one endpoint too. Never a bare list or an empty body.
-- **A failed `Result<T>` becomes its response through `.ToFailureResponse()`:** validation is 400,
+- **A failed `Result<T>` becomes its response through `.ToFailureResponse()` (guideline):** validation is 400,
   conflict is 409 and not found is 404.
 - **Another owner's item is not found (404), never 403**, so a caller can't probe for ids it
   doesn't own.
@@ -299,16 +292,13 @@ again.
 
 ### Business rules live in the API
 
-- **The API owns the rules.** A screen doesn't repeat them, apart from checking that required
+- **The API owns the rules (guideline).** A screen doesn't repeat them, apart from checking that required
   fields are filled in: it sends what the user entered and shows the API's reasons when it's
   refused. One place holds each rule, so a screen can't disagree with the API.
 - **A screen doesn't send a request with a required field empty.** Each empty field shows
   "<Field> is required." beneath it, all at once, and nothing the user entered is cleared.
   Otherwise a screen only shapes input: it can limit what a field accepts, such as whole numbers
   in a quantity box, so the API gets a value it can judge.
-- **The API checks required fields too,** at its boundary (usually the application layer), and
-  refuses a missing one with a 400 field error like any other rule. The screen's check saves a
-  round trip; the API's is the one that holds.
 - **Refusal reasons are the API's words.** Each reason goes under the field it names; a reason
   that names no field goes at the top of the form. Every reason is shown together (ADR-0001), and
   nothing the user entered is cleared.

@@ -23,5 +23,8 @@ internal sealed class DeadLetterRecordConfiguration : IEntityTypeConfiguration<D
         builder.Property(d => d.ExceptionMessage).HasColumnName("exception_message");
         builder.Property(d => d.SentAt).HasColumnName("sent_at");
         builder.Property(d => d.Replayable).HasColumnName("replayable");
+        builder.Property(d => d.ExecutionTime).HasColumnName("execution_time");
+        builder.Property(d => d.ReceivedAt).HasColumnName("received_at");
+        builder.Property(d => d.Source).HasColumnName("source");
     }
 }

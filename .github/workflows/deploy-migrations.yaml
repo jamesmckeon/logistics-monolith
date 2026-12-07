@@ -27,7 +27,7 @@ permissions:
 env:
   RESOURCE_GROUP: rg-throughline
   POSTGRES_SERVER: psql-throughline
-  MODULES: orders inventory receiving wolverine master_data
+  MODULES: orders inventory receiving wolverine master_data platform
 
 jobs:
   migrate:

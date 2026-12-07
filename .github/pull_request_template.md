@@ -7,5 +7,6 @@ Closes #
 - [ ] Deploy DB
 - [ ] Deploy API
 - [ ] Deploy Web
+- [ ] Refresh the QA baseline, after merge (steps in `docs/support/qa-db-refresh.md`)
 
 **Note**: The simulator deploys automatically on merge to main when its code changes.
