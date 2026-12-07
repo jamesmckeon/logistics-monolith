@@ -4,7 +4,7 @@ Closes #
 
 ## Workflows to run
 <!-- Tick each one this PR needs. Run them in this order: the (QA) versions on this branch before merge, the (prod) versions after. -->
-- [ ] Deploy DB
+- [ ] Deploy DB (including new snapshot for QA)
 - [ ] Deploy API
 - [ ] Deploy Web
 
