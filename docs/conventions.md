@@ -100,8 +100,9 @@ ADR-0003 (authorization) apply alongside these.
 - **Types are `sealed` and `internal`**, commands and models included, unless something outside the
   module needs them. One type per file.
 - **Folders:**
-  - `Application/{Action}/` holds `{Action}Command`, `{Action}Handler` and `{Action}Result`, with no
-    subfolder.
+  - A command's `{Action}Command`, `{Action}Handler` and `{Action}Result` sit together in one folder
+    under `Application/`, named for the action (`Application/AddSku/`) or for the feature it belongs
+    to (`Application/DeadLetters/`).
   - `Application/Queries/` holds `{Get…}Query` classes; `Application/Models/` holds the
     `{Thing}Model` types they return.
   - `Auth/{Module}Policies.cs` holds the policy names.
