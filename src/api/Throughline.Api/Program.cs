@@ -40,6 +40,8 @@ builder.Services.AddOpenTelemetry()
         tracing
             .AddAspNetCoreInstrumentation()
             .AddHttpClientInstrumentation()
+            // Wolverine's spans, so logs written while handling a message carry the trace of the request that sent it
+            .AddSource("Wolverine")
             .AddOtlpExporter();
     })
     .WithLogging(
