@@ -4,4 +4,5 @@ internal static class PlatformPolicies
 {
     public const string ReadDeadLetters = "ReadDeadLetters";
     public const string ReplayDeadLetters = "ReplayDeadLetters";
+    public const string DiscardDeadLetters = "DiscardDeadLetters";
 }

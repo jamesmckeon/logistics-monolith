@@ -1,0 +1,20 @@
+meta {
+  name: Discard dead letters
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/platform/dead-letters/discards
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "deadLetterIds": [
+      "<dead letter ID from Dead letters>"
+    ],
+    "reason": "<why it can never succeed, and what replaced it>"
+  }
+}

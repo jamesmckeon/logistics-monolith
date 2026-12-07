@@ -6,8 +6,6 @@ namespace Throughline.Modules.Platform.Application.DeadLetters;
 
 internal sealed class ReplayDeadLettersHandler
 {
-    public const string DeadLetterNotFoundCode = "DEAD_LETTER_NOT_FOUND";
-
     private readonly ILogger<ReplayDeadLettersHandler> _logger;
     private readonly IDeadLetterStore _store;
 
@@ -24,7 +22,7 @@ internal sealed class ReplayDeadLettersHandler
     /// <param name="callerId">The Entra object ID (<c>oid</c>) of the caller replaying the dead letters</param>
     /// <returns>
     ///     Success when every ID was marked; a validation failure listing every rule the request breaks; or a
-    ///     not-found failure naming, with <see cref="DeadLetterNotFoundCode" />, each ID that isn't a dead letter.
+    ///     not-found failure naming, with <see cref="DeadLetterErrorCodes.DeadLetterNotFound" />, each ID that isn't a dead letter.
     ///     Nothing is marked unless the result succeeds.
     /// </returns>
     public async Task<Result> ReplayDeadLettersAsync(
@@ -52,10 +50,10 @@ internal sealed class ReplayDeadLettersHandler
         {
             _logger.LogInformation(
                 "Refused to replay dead letters {DeadLetterIds} for caller {CallerId}: {ErrorCode} {MissingIds}",
-                deadLetterIds, callerId, DeadLetterNotFoundCode, missingIds);
+                deadLetterIds, callerId, DeadLetterErrorCodes.DeadLetterNotFound, missingIds);
 
             return Result.NotFound(
-                $"Dead letters not found ({DeadLetterNotFoundCode}): {string.Join(", ", missingIds)}");
+                $"Dead letters not found ({DeadLetterErrorCodes.DeadLetterNotFound}): {string.Join(", ", missingIds)}");
         }
 
         _logger.LogInformation("Caller {CallerId} marked dead letters {DeadLetterIds} for replay",

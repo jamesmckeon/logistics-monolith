@@ -26,6 +26,7 @@ public static class PlatformExtensions
         services.AddScoped<IDeadLetterStore>(sp => sp.GetRequiredService<PlatformDbContext>());
         services.AddScoped<GetDeadLettersQuery>();
         services.AddScoped<ReplayDeadLettersHandler>();
+        services.AddScoped<DiscardDeadLettersHandler>();
 
         // Dead letters hold every owner's messages, so Platform's policies aren't owner-scoped
         services.AddAuthorizationBuilder()
@@ -33,6 +34,9 @@ public static class PlatformExtensions
                 .RequireRole(ThroughlineRoles.ApplicationSupport)
                 .AddRequirements(new NotOwnerScopedRequirement()))
             .AddPolicy(PlatformPolicies.ReplayDeadLetters, p => p
+                .RequireRole(ThroughlineRoles.ApplicationSupport)
+                .AddRequirements(new NotOwnerScopedRequirement()))
+            .AddPolicy(PlatformPolicies.DiscardDeadLetters, p => p
                 .RequireRole(ThroughlineRoles.ApplicationSupport)
                 .AddRequirements(new NotOwnerScopedRequirement()));
 
@@ -79,6 +83,23 @@ public static class PlatformExtensions
             .Produces(StatusCodes.Status202Accepted)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // No Location: the discards are looked up by dead-letter ID, through the discard lookup
+        group.MapPost("/dead-letters/discards", async Task<IResult> (
+                DiscardDeadLettersCommand command,
+                RequestContext requestContext,
+                DiscardDeadLettersHandler handler,
+                CancellationToken token) =>
+            {
+                var result = await handler.DiscardDeadLettersAsync(requestContext.CallerId, command, token);
+
+                return result.Succeeded ? TypedResults.Created((string?)null, result.Value) : result.ToFailureResponse();
+            })
+            .RequireAuthorization(PlatformPolicies.DiscardDeadLetters)
+            .Produces<DiscardDeadLettersResult>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
     }

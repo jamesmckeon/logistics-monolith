@@ -22,6 +22,21 @@ internal sealed class DeadLetterRecord
     public DateTimeOffset? SentAt { get; init; }
 
     /// <summary>
+    ///     When a scheduled message was due to run; null for a message that wasn't scheduled
+    /// </summary>
+    public DateTimeOffset? ExecutionTime { get; init; }
+
+    /// <summary>
+    ///     The address of the queue that received the message, such as <c>local://inventory/</c>
+    /// </summary>
+    public string? ReceivedAt { get; init; }
+
+    /// <summary>
+    ///     The service that sent the message
+    /// </summary>
+    public string? Source { get; init; }
+
+    /// <summary>
     ///     True when a replay has marked the dead letter and Wolverine hasn't moved it back to its queue yet
     /// </summary>
     public bool? Replayable { get; init; }

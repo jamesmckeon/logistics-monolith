@@ -26,7 +26,7 @@ permissions:
 env:
   RESOURCE_GROUP: rg-throughline
   POSTGRES_SERVER: psql-throughline-perf
-  MODULES: orders inventory receiving wolverine master_data
+  MODULES: orders inventory receiving wolverine master_data platform
   DB_HOST: psql-throughline-perf.postgres.database.azure.com
   DB_PORT: "5432"
   DB_NAME: throughline
