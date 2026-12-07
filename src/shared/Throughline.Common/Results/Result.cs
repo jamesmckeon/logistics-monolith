@@ -30,15 +30,11 @@ public sealed class Result
         var errorArray = errors.ToArray();
 
         if (!errorArray.Any())
+        {
             throw new ArgumentException("errors cannot be empty", nameof(errors));
+        }
 
         return new Result(errorArray, Results.ErrorType.Validation);
-    }
-
-    public static Result Validation(string errorMessage)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorMessage);
-        return Validation([new(errorMessage)]);
     }
 
     public static Result Conflict(IEnumerable<FieldError> errors)
@@ -48,7 +44,9 @@ public sealed class Result
         var errorArray = errors.ToArray();
 
         if (!errorArray.Any())
+        {
             throw new ArgumentException("errors cannot be empty", nameof(errors));
+        }
 
         return new Result(errorArray, Results.ErrorType.Conflict);
     }
@@ -59,8 +57,5 @@ public sealed class Result
         return Conflict([new FieldError(errorMessage)]);
     }
 
-    public static Result Success()
-    {
-        return new Result();
-    }
+    public static Result Success() => new();
 }
