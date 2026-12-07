@@ -122,4 +122,23 @@ public sealed class ResultTests
     }
 
     #endregion
+
+    [Test]
+    public void NotFound_NonGenericResult_SetsNotFoundFailureState()
+    {
+        var actual = Result.NotFound("Not found");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Succeeded, Is.False);
+            Assert.That(actual.ErrorType, Is.EqualTo(ErrorType.NotFound));
+            Assert.That(actual.Errors, Is.EqualTo(new[] { new FieldError("Not found") }));
+        });
+    }
+
+    [Test]
+    public void NotFound_NonGenericResultBlankMessage_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => _ = Result.NotFound(" "));
+    }
 }

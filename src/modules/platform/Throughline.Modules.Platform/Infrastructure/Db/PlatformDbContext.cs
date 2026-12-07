@@ -15,14 +15,47 @@ internal sealed class PlatformDbContext : DbContext, IDeadLetterStore
 
     public DbSet<DeadLetterRecord> DeadLetters => Set<DeadLetterRecord>();
 
-    public async Task<IReadOnlyCollection<DeadLetterRecord>> GetDeadLettersAsync(CancellationToken token)
-    {
-        return await DeadLetters.AsNoTracking().ToListAsync(token);
-    }
+    public async Task<IReadOnlyCollection<DeadLetterRecord>> GetDeadLettersAsync(CancellationToken token) =>
+        await DeadLetters.AsNoTracking().ToListAsync(token);
 
     public Task<DeadLetterRecord?> GetDeadLetterAsync(Guid deadLetterId, CancellationToken token)
     {
         return DeadLetters.AsNoTracking().SingleOrDefaultAsync(d => d.Id == deadLetterId, token);
+    }
+
+    public async Task<IReadOnlyCollection<Guid>> MarkForReplayAsync(
+        IReadOnlyCollection<Guid> deadLetterIds, CancellationToken token)
+    {
+        var ids = deadLetterIds.ToArray();
+
+        await using var transaction = await Database.BeginTransactionAsync(token);
+
+        var found = await Database.SqlQuery<Guid>(
+                $"""
+                 SELECT d.id AS "Value" FROM wolverine.wolverine_dead_letters AS d
+                 WHERE d.id = ANY({ids})
+                 ORDER BY d.id
+                 FOR UPDATE
+                 """)
+            .ToListAsync(token);
+
+        var missingIds = ids.Except(found).ToArray();
+
+        if (missingIds.Length > 0)
+        {
+            // The request's token may be the thing that was cancelled, so the rollback can't use it
+            await transaction.RollbackAsync(CancellationToken.None);
+
+            return missingIds;
+        }
+
+        await DeadLetters
+            .Where(d => ids.Contains(d.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.Replayable, true), token);
+
+        await transaction.CommitAsync(token);
+
+        return [];
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

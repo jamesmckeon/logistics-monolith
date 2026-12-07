@@ -100,8 +100,9 @@ ADR-0003 (authorization) apply alongside these.
 - **Types are `sealed` and `internal`**, commands and models included, unless something outside the
   module needs them. One type per file.
 - **Folders:**
-  - `Application/{Action}/` holds `{Action}Command`, `{Action}Handler` and `{Action}Result`, with no
-    subfolder.
+  - A command's `{Action}Command`, `{Action}Handler` and `{Action}Result` sit together in one folder
+    under `Application/`, named for the action (`Application/AddSku/`) or for the feature it belongs
+    to (`Application/DeadLetters/`).
   - `Application/Queries/` holds `{Get…}Query` classes; `Application/Models/` holds the
     `{Thing}Model` types they return.
   - `Auth/{Module}Policies.cs` holds the policy names.
@@ -214,7 +215,8 @@ ADR-0003 (authorization) apply alongside these.
   into a response.** It holds no logic of its own. It takes the request's values, the handler or
   query, `RequestContext`, `ILoggerFactory` and a `CancellationToken`. There's no mediator.
 - **A command handler is `{Action}Handler.{Action}Async(int ownerId, Guid callerId, {Action}Command
-  command, CancellationToken token)`**, returning `Task<Result<{Action}Result>>`. **A query is
+  command, CancellationToken token)`**, returning `Task<Result<{Action}Result>>`, or `Task<Result>` when it
+  answers with no body. **A query is
   `{Get…}Query.Get…Async(int ownerId, …, CancellationToken token)`**, returning `Task<Result<T>>`.
   A missing item is `Result<T>.NotFound`.
 - **`ownerId` comes first** in every handler, query and repository method that takes one. **The
