@@ -103,7 +103,7 @@ internal sealed class GetDeadLettersQueryTests
         Assert.Multiple(() =>
         {
             Assert.That(actual.Succeeded, Is.True);
-            Assert.That(actual.Value?.DeadLetters, Is.Empty);
+            Assert.That(actual.Value?.Items, Is.Empty);
         });
     }
 
@@ -117,7 +117,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId),
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId),
             Is.EqualTo([newest.Id, middle.Id, oldest.Id]));
     }
 
@@ -130,7 +130,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([sent.Id, notSent.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([sent.Id, notSent.Id]));
     }
 
     [Test]
@@ -141,7 +141,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, null, Token);
 
-        var model = actual.Value?.DeadLetters.Single();
+        var model = actual.Value?.Items.Single();
 
         Assert.Multiple(() =>
         {
@@ -163,7 +163,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Single().ReplayQueued, Is.False);
+        Assert.That(actual.Value?.Items.Single().ReplayQueued, Is.False);
     }
 
     [Test]
@@ -175,7 +175,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(2, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([ownerTwo.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([ownerTwo.Id]));
     }
 
     [Test]
@@ -186,7 +186,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(2, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([deadLetter.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([deadLetter.Id]));
     }
 
     [Test]
@@ -198,7 +198,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(2, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([owned.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([owned.Id]));
     }
 
     [Test]
@@ -210,7 +210,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, null, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId),
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId),
             Is.EquivalentTo([owned.Id, unowned.Id]));
     }
 
@@ -225,7 +225,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, exceptionMessage, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([deadLetter.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([deadLetter.Id]));
     }
 
     [Test]
@@ -237,7 +237,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, " HFO-UNKNOWN-244056 ", Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([matching.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([matching.Id]));
     }
 
     [Test]
@@ -249,7 +249,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, " HFO-UNKNOWN-17 ", Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([withMessage.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([withMessage.Id]));
     }
 
     [TestCase("")]
@@ -262,7 +262,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(null, exceptionMessage, Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId),
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId),
             Is.EquivalentTo([withMessage.Id, withoutMessage.Id]));
     }
 
@@ -276,7 +276,7 @@ internal sealed class GetDeadLettersQueryTests
 
         var actual = await _sut.GetDeadLettersAsync(2, " HFO-UNKNOWN-244056 ", Token);
 
-        Assert.That(actual.Value?.DeadLetters.Select(d => d.DeadLetterId), Is.EqualTo([both.Id]));
+        Assert.That(actual.Value?.Items.Select(d => d.DeadLetterId), Is.EqualTo([both.Id]));
     }
 
     #endregion

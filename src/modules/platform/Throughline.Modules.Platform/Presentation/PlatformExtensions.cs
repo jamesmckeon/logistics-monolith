@@ -9,6 +9,7 @@ using Throughline.Common.Presentation.Auth;
 using Throughline.Common.Presentation.Http;
 using Throughline.Modules.Platform.Application.Common;
 using Throughline.Modules.Platform.Application.DeadLetters;
+using Throughline.Modules.Platform.Application.Models;
 using Throughline.Modules.Platform.Application.Queries;
 using Throughline.Modules.Platform.Auth;
 using Throughline.Modules.Platform.Infrastructure.Common;
@@ -25,6 +26,7 @@ public static class PlatformExtensions
         services.AddModuleDbContext<PlatformDbContext>(configuration, InfrastructureSettings.SchemaName);
         services.AddScoped<IDeadLetterStore>(sp => sp.GetRequiredService<PlatformDbContext>());
         services.AddScoped<GetDeadLettersQuery>();
+        services.AddScoped<GetDiscardsQuery>();
         services.AddScoped<ReplayDeadLettersHandler>();
         services.AddScoped<DiscardDeadLettersHandler>();
 
@@ -37,6 +39,9 @@ public static class PlatformExtensions
                 .RequireRole(ThroughlineRoles.ApplicationSupport)
                 .AddRequirements(new NotOwnerScopedRequirement()))
             .AddPolicy(PlatformPolicies.DiscardDeadLetters, p => p
+                .RequireRole(ThroughlineRoles.ApplicationSupport)
+                .AddRequirements(new NotOwnerScopedRequirement()))
+            .AddPolicy(PlatformPolicies.ReadDeadLetterDiscards, p => p
                 .RequireRole(ThroughlineRoles.ApplicationSupport)
                 .AddRequirements(new NotOwnerScopedRequirement()));
 
@@ -96,10 +101,36 @@ public static class PlatformExtensions
                 return result.Succeeded ? TypedResults.Created((string?)null, result.Value) : result.ToFailureResponse();
             })
             .RequireAuthorization(PlatformPolicies.DiscardDeadLetters)
-            .Produces<DiscardDeadLettersResult>(StatusCodes.Status201Created)
+            .Produces<ListModel<DiscardedDeadLetterModel>>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapGet("/dead-letters/discards", async Task<IResult> (
+                int? ownerId,
+                GetDiscardsQuery query,
+                CancellationToken token) =>
+            {
+                var result = await query.GetDiscardsAsync(ownerId, token);
+
+                return result.Succeeded ? TypedResults.Ok(result.Value) : result.ToFailureResponse();
+            })
+            .RequireAuthorization(PlatformPolicies.ReadDeadLetterDiscards)
+            .Produces<ListModel<DiscardModel>>()
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
+        group.MapGet("/dead-letters/discards/{deadLetterId:guid}", async Task<IResult> (
+                Guid deadLetterId,
+                GetDiscardsQuery query,
+                CancellationToken token) =>
+            {
+                var result = await query.GetDiscardAsync(deadLetterId, token);
+
+                return result.Succeeded ? TypedResults.Ok(result.Value) : result.ToFailureResponse();
+            })
+            .RequireAuthorization(PlatformPolicies.ReadDeadLetterDiscards)
+            .Produces<DiscardModel>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;
     }

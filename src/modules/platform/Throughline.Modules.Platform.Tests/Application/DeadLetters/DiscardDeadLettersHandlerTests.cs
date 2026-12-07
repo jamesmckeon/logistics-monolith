@@ -98,7 +98,7 @@ internal sealed class DiscardDeadLettersHandlerTests
 
         var actual = await _sut.DiscardDeadLettersAsync(CallerId, new DiscardDeadLettersCommand(ids, Reason), Token);
 
-        Assert.That(actual.Value?.Discards, Is.EqualTo(new[]
+        Assert.That(actual.Value?.Items, Is.EqualTo(new[]
         {
             new DiscardedDeadLetterModel(FirstId, MessageType, 2, DiscardedAt),
             new DiscardedDeadLetterModel(SecondId, MessageType, null, DiscardedAt)

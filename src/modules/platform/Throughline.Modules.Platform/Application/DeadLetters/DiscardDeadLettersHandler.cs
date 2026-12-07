@@ -30,7 +30,7 @@ internal sealed class DiscardDeadLettersHandler
     ///     (<see cref="DeadLetterErrorCodes.AlreadyDiscarded" />) or marked for replay
     ///     (<see cref="DeadLetterErrorCodes.ReplayQueued" />). Nothing is discarded unless the result succeeds.
     /// </returns>
-    public async Task<Result<DiscardDeadLettersResult>> DiscardDeadLettersAsync(
+    public async Task<Result<ListModel<DiscardedDeadLetterModel>>> DiscardDeadLettersAsync(
         Guid callerId,
         DiscardDeadLettersCommand command,
         CancellationToken token)
@@ -44,7 +44,7 @@ internal sealed class DiscardDeadLettersHandler
             _logger.LogInformation("Refused to discard dead letters for caller {CallerId} as invalid: {Reasons}",
                 callerId, string.Join(" ", validation.Errors.Select(e => e.Description)));
 
-            return Result<DiscardDeadLettersResult>.FromFailureResult(validation);
+            return Result<ListModel<DiscardedDeadLetterModel>>.FromFailureResult(validation);
         }
 
         var outcome = await _store.DiscardAsync(
@@ -57,7 +57,7 @@ internal sealed class DiscardDeadLettersHandler
                 "Refused to discard dead letters {DeadLetterIds} for caller {CallerId}: {ErrorCode} {RefusedIds}",
                 command.DeadLetterIds, callerId, DeadLetterErrorCodes.DeadLetterNotFound, outcome.NotFoundIds);
 
-            return Result<DiscardDeadLettersResult>.NotFound(
+            return Result<ListModel<DiscardedDeadLetterModel>>.NotFound(
                 $"Dead letters not found ({DeadLetterErrorCodes.DeadLetterNotFound}): {Join(outcome.NotFoundIds)}");
         }
 
@@ -80,13 +80,13 @@ internal sealed class DiscardDeadLettersHandler
             _logger.LogInformation("Refused to discard dead letters {DeadLetterIds} for caller {CallerId}: {Reasons}",
                 command.DeadLetterIds, callerId, string.Join(" ", conflicts));
 
-            return Result<DiscardDeadLettersResult>.Conflict(conflicts.ToArray());
+            return Result<ListModel<DiscardedDeadLetterModel>>.Conflict(conflicts.ToArray());
         }
 
         _logger.LogInformation("Caller {CallerId} discarded dead letters {DeadLetterIds}: {Reason}",
             callerId, command.DeadLetterIds, command.Reason);
 
-        return new DiscardDeadLettersResult(outcome.Discards
+        return new ListModel<DiscardedDeadLetterModel>(outcome.Discards
             .Select(d => new DiscardedDeadLetterModel(d.DeadLetterId, d.MessageType, d.OwnerId, d.DiscardedAt))
             .ToArray());
     }

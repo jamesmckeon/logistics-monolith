@@ -34,7 +34,7 @@ internal sealed class GetDeadLettersQuery
     ///     Wolverine's replayable flag is true) and the message: the JSON inside the envelope stored in the row's
     ///     body.
     /// </returns>
-    public async Task<Result<DeadLetterListModel>> GetDeadLettersAsync(
+    public async Task<Result<ListModel<DeadLetterModel>>> GetDeadLettersAsync(
         int? ownerId, string? exceptionMessage, CancellationToken token)
     {
         var records = await _store.GetDeadLettersAsync(token);
@@ -49,7 +49,7 @@ internal sealed class GetDeadLettersQuery
             .OrderByDescending(d => d.SentAt)
             .ToArray();
 
-        return new DeadLetterListModel(deadLetters);
+        return new ListModel<DeadLetterModel>(deadLetters);
     }
 
     /// <summary>

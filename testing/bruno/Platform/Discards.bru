@@ -1,0 +1,15 @@
+meta {
+  name: Discards
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/platform/dead-letters/discards
+  body: none
+  auth: inherit
+}
+
+params:query {
+  ~ownerId: 1
+}

@@ -27,6 +27,7 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
     private const string DeadLettersUri = PlatformExtensions.PlatformRoute + "/dead-letters";
     private const string ReplaysUri = DeadLettersUri + "/replays";
     private const string DiscardsUri = DeadLettersUri + "/discards";
+    private const string ExceptionType = "Throughline.Common.Events.MissingDependencyException";
     private const string Reason = "HFO-UNKNOWN-17 isn't a real SKU; owner resubmitted as ref 10442";
     private const string UnknownSku17 = "The following skus were not found: HFO-UNKNOWN-17";
     private const string UnknownSku244056 = "The following skus were not found: HFO-UNKNOWN-244056";
@@ -40,16 +41,16 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
         using var request = CreateRequest(DeadLettersUri, ThroughlineRoles.ApplicationSupport);
 
         var response = await _client.SendAsync(request);
-        var list = await response.Content.ReadFromJsonAsync<DeadLetterListModel>();
+        var list = await response.Content.ReadFromJsonAsync<ListModel<DeadLetterModel>>();
 
-        var model = list?.DeadLetters.Single(d => d.DeadLetterId == deadLetterId);
+        var model = list?.Items.Single(d => d.DeadLetterId == deadLetterId);
 
         Assert.Multiple(() =>
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(model?.SentAt, Is.EqualTo(SentAt));
             Assert.That(model?.MessageType, Is.EqualTo(typeof(OrderConfirmedIntegrationEvent).FullName));
-            Assert.That(model?.ExceptionType, Is.EqualTo("Throughline.Common.Events.MissingDependencyException"));
+            Assert.That(model?.ExceptionType, Is.EqualTo(ExceptionType));
             Assert.That(model?.ReplayQueued, Is.False);
             Assert.That(model?.Message?.GetProperty("ownerId").GetInt32(), Is.EqualTo(2));
         });
@@ -63,9 +64,9 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
         using var request = CreateRequest($"{DeadLettersUri}?ownerId=2", ThroughlineRoles.ApplicationSupport);
 
         var response = await _client.SendAsync(request);
-        var list = await response.Content.ReadFromJsonAsync<DeadLetterListModel>();
+        var list = await response.Content.ReadFromJsonAsync<ListModel<DeadLetterModel>>();
 
-        var ids = list?.DeadLetters.Select(d => d.DeadLetterId).ToArray();
+        var ids = list?.Items.Select(d => d.DeadLetterId).ToArray();
 
         Assert.Multiple(() =>
         {
@@ -84,9 +85,9 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
             ThroughlineRoles.ApplicationSupport);
 
         var response = await _client.SendAsync(request);
-        var list = await response.Content.ReadFromJsonAsync<DeadLetterListModel>();
+        var list = await response.Content.ReadFromJsonAsync<ListModel<DeadLetterModel>>();
 
-        var ids = list?.DeadLetters.Select(d => d.DeadLetterId).ToArray();
+        var ids = list?.Items.Select(d => d.DeadLetterId).ToArray();
 
         Assert.Multiple(() =>
         {
@@ -241,7 +242,7 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
         using var request = CreateDiscardRequest([owned, unowned], ThroughlineRoles.ApplicationSupport);
 
         var response = await _client.SendAsync(request);
-        var result = await response.Content.ReadFromJsonAsync<DiscardDeadLettersResult>();
+        var result = await response.Content.ReadFromJsonAsync<ListModel<DiscardedDeadLetterModel>>();
         var ownedDiscard = await GetDiscardAsync(owned);
         var unownedDiscard = await GetDiscardAsync(unowned);
         var ownedRemains = await DeadLetterExistsAsync(owned);
@@ -251,7 +252,7 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
             Assert.That(response.Headers.Location, Is.Null);
-            Assert.That(result?.Discards.Select(d => (d.DeadLetterId, d.OwnerId)),
+            Assert.That(result?.Items.Select(d => (d.DeadLetterId, d.OwnerId)),
                 Is.EquivalentTo(new (Guid, int?)[] { (owned, 2), (unowned, null) }));
             Assert.That(ownedDiscard, Is.EqualTo(new DiscardRow(Reason, TestTokens.CallerId, 2, 2, "local://inventory/")));
             Assert.That(unownedDiscard?.OwnerId, Is.Null);
@@ -340,7 +341,7 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
     {
         // A discard row with the dead letter's ID already in place makes saving the new discard fail
         var deadLetterId = await InsertDeadLetterAsync(OrderConfirmed(2));
-        await InsertDiscardAsync(deadLetterId);
+        await InsertDiscardAsync(deadLetterId, SentAt, 2);
         using var request = CreateDiscardRequest([deadLetterId], ThroughlineRoles.ApplicationSupport);
 
         var response = await _client.SendAsync(request);
@@ -378,6 +379,122 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
     }
 
     #endregion
+
+    #region GetDiscards
+
+    [Test]
+    public async Task GetDiscards_NoOwnerGiven_ReturnsEveryDiscardNewestFirst()
+    {
+        var older = Guid.CreateVersion7();
+        var newer = Guid.CreateVersion7();
+        await InsertDiscardAsync(older, SentAt.AddHours(1), 2);
+        await InsertDiscardAsync(newer, SentAt.AddHours(2), null);
+        using var request = CreateRequest(DiscardsUri, ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var list = await response.Content.ReadFromJsonAsync<ListModel<DiscardModel>>();
+
+        // Other tests in the class add discards too, so only these two are compared
+        var ids = list?.Items.Select(d => d.DeadLetterId).Where(id => id == older || id == newer).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(ids, Is.EqualTo(new[] { newer, older }));
+        });
+    }
+
+    [Test]
+    public async Task GetDiscards_OwnerIdGiven_ReturnsOnlyThatOwnersDiscards()
+    {
+        var ownerTwo = Guid.CreateVersion7();
+        var ownerThree = Guid.CreateVersion7();
+        var unowned = Guid.CreateVersion7();
+        await InsertDiscardAsync(ownerTwo, SentAt, 2);
+        await InsertDiscardAsync(ownerThree, SentAt, 3);
+        await InsertDiscardAsync(unowned, SentAt, null);
+        using var request = CreateRequest($"{DiscardsUri}?ownerId=2", ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var list = await response.Content.ReadFromJsonAsync<ListModel<DiscardModel>>();
+
+        var ids = list?.Items.Select(d => d.DeadLetterId).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ids, Does.Contain(ownerTwo));
+            Assert.That(ids, Does.Not.Contain(ownerThree));
+            Assert.That(ids, Does.Not.Contain(unowned));
+        });
+    }
+
+    [Test]
+    public async Task GetDiscards_NoToken_ReturnsUnauthorized()
+    {
+        var response = await _client.GetAsync(DiscardsUri);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task GetDiscards_NotInApplicationSupportRole_ReturnsForbidden()
+    {
+        // Passes the owner check (header and matching owner role), so only the missing ApplicationSupport role
+        // can be what forbids it
+        using var request = CreateRequest(HttpMethod.Get, DiscardsUri, 1, ThroughlineRoles.OutboundPlanning,
+            ThroughlineRoles.OwnerRole(1));
+
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    #endregion
+
+    [Test]
+    public async Task GetDiscard_DeadLetterDiscarded_ReturnsItWithItsDetails()
+    {
+        var deadLetterId = await InsertDeadLetterAsync(OrderConfirmed(2));
+        using var discard = CreateDiscardRequest([deadLetterId], ThroughlineRoles.ApplicationSupport);
+        await _client.SendAsync(discard);
+        using var request = CreateRequest($"{DiscardsUri}/{deadLetterId}", ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var model = await response.Content.ReadFromJsonAsync<DiscardModel>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(model?.DeadLetterId, Is.EqualTo(deadLetterId));
+            Assert.That(model?.DiscardedBy, Is.EqualTo(TestTokens.CallerId));
+            Assert.That(model?.Reason, Is.EqualTo(Reason));
+            Assert.That(model?.OwnerId, Is.EqualTo(2));
+            Assert.That(model?.MessageType, Is.EqualTo(typeof(OrderConfirmedIntegrationEvent).FullName));
+            Assert.That(model?.ExceptionType, Is.EqualTo(ExceptionType));
+            Assert.That(model?.ExceptionMessage, Is.EqualTo(UnknownSku17));
+            Assert.That(model?.SentAt, Is.EqualTo(SentAt));
+            Assert.That(model?.ReceivedAt, Is.EqualTo("local://inventory/"));
+            Assert.That(model?.Source, Is.EqualTo("throughline-api"));
+            Assert.That(model?.Message?.GetProperty("ownerId").GetInt32(), Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public async Task GetDiscard_NoDiscardWithId_ReturnsNotFound()
+    {
+        var deadLetterId = Guid.CreateVersion7();
+        using var request = CreateRequest($"{DiscardsUri}/{deadLetterId}", ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var details = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(details?.Detail,
+                Is.EqualTo($"Discard not found ({DeadLetterErrorCodes.DiscardNotFound}): {deadLetterId}"));
+        });
+    }
 
     /// <summary>
     ///     Builds a GET request with a signed token for a caller holding the given roles. Platform's endpoints
@@ -460,7 +577,7 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
         command.Parameters.AddWithValue("messageType", messageType);
         command.Parameters.AddWithValue("receivedAt", "local://inventory/");
         command.Parameters.AddWithValue("source", "throughline-api");
-        command.Parameters.AddWithValue("exceptionType", "Throughline.Common.Events.MissingDependencyException");
+        command.Parameters.AddWithValue("exceptionType", ExceptionType);
         command.Parameters.AddWithValue("exceptionMessage", exceptionMessage);
         command.Parameters.AddWithValue("sentAt", SentAt);
         command.Parameters.AddWithValue("replayable", replayable);
@@ -523,22 +640,23 @@ internal sealed class PlatformTests : IntegrationTestsBase<PlatformDbContext>
     }
 
     /// <summary>
-    ///     Writes a discard straight into the discards table, with only its required columns
+    ///     Writes a discard straight into the discards table, with only its required columns and its owner
     /// </summary>
-    private async Task InsertDiscardAsync(Guid deadLetterId)
+    private async Task InsertDiscardAsync(Guid deadLetterId, DateTimeOffset discardedAt, int? ownerId)
     {
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(
             """
             INSERT INTO platform.dead_letter_discards
-                (dead_letter_id, discarded_at, discarded_by, reason, message_type)
-            VALUES (@id, @discardedAt, @discardedBy, @reason, @messageType)
+                (dead_letter_id, discarded_at, discarded_by, reason, owner_id, message_type)
+            VALUES (@id, @discardedAt, @discardedBy, @reason, @ownerId, @messageType)
             """, connection);
         command.Parameters.AddWithValue("id", deadLetterId);
-        command.Parameters.AddWithValue("discardedAt", SentAt);
+        command.Parameters.AddWithValue("discardedAt", discardedAt);
         command.Parameters.AddWithValue("discardedBy", TestTokens.CallerId);
         command.Parameters.AddWithValue("reason", Reason);
+        command.Parameters.AddWithValue("ownerId", (object?)ownerId ?? DBNull.Value);
         command.Parameters.AddWithValue("messageType", "Throughline.Modules.Ordering.Contracts.Events.OrderConfirmedIntegrationEvent");
         await command.ExecuteNonQueryAsync();
     }
