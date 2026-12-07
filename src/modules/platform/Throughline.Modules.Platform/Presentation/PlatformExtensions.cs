@@ -45,11 +45,11 @@ public static class PlatformExtensions
 
         group.MapGet("/dead-letters", async Task<IResult> (
             int? ownerId,
-            string? module,
+            string? exceptionMessage,
             GetDeadLettersQuery query,
             CancellationToken token) =>
         {
-            var result = await query.GetDeadLettersAsync(ownerId, module, token);
+            var result = await query.GetDeadLettersAsync(ownerId, exceptionMessage, token);
 
             return result.Succeeded ? TypedResults.Ok(result.Value) : result.ToFailureResponse();
         }).RequireAuthorization(PlatformPolicies.ReadDeadLetters);

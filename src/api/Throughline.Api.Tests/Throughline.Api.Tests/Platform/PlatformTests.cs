@@ -13,7 +13,6 @@ using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Models;
 using Throughline.Modules.Platform.Application.DeadLetters;
 using Throughline.Modules.Platform.Application.Models;
-using Throughline.Modules.Platform.Application.Queries;
 using Throughline.Modules.Platform.Presentation;
 using Wolverine;
 using Wolverine.Runtime;
@@ -26,6 +25,8 @@ internal sealed class PlatformTests : IntegrationTestsBase
 {
     private const string DeadLettersUri = PlatformExtensions.PlatformRoute + "/dead-letters";
     private const string ReplaysUri = DeadLettersUri + "/replays";
+    private const string UnknownSku17 = "The following skus were not found: HFO-UNKNOWN-17";
+    private const string UnknownSku244056 = "The following skus were not found: HFO-UNKNOWN-244056";
 
     private static readonly DateTimeOffset SentAt = new(2025, 11, 21, 15, 40, 3, TimeSpan.Zero);
 
@@ -47,7 +48,6 @@ internal sealed class PlatformTests : IntegrationTestsBase
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(model?.SentAt, Is.EqualTo(SentAt));
-            Assert.That(model?.Module, Is.EqualTo(GetDeadLettersQuery.DefaultModule));
             Assert.That(model?.MessageType, Is.EqualTo(typeof(OrderConfirmedIntegrationEvent).FullName));
             Assert.That(model?.ExceptionType, Is.EqualTo("Throughline.Common.Events.MissingDependencyException"));
             Assert.That(model?.ReplayQueued, Is.False);
@@ -71,6 +71,28 @@ internal sealed class PlatformTests : IntegrationTestsBase
         {
             Assert.That(ids, Does.Contain(ownerTwo));
             Assert.That(ids, Does.Not.Contain(ownerThree));
+        });
+    }
+
+    [Test]
+    public async Task GetDeadLetters_OwnerIdAndExceptionMessageGiven_ReturnsOnlyThoseMatchingBoth()
+    {
+        var both = await InsertDeadLetterAsync(OrderConfirmed(2), UnknownSku244056);
+        var ownerOnly = await InsertDeadLetterAsync(OrderConfirmed(2), UnknownSku17);
+        var messageOnly = await InsertDeadLetterAsync(OrderConfirmed(3), UnknownSku244056);
+        using var request = CreateRequest($"{DeadLettersUri}?ownerId=2&exceptionMessage=HFO-UNKNOWN-244056",
+            ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var list = await response.Content.ReadFromJsonAsync<DeadLetterListModel>();
+
+        var ids = list?.DeadLetters.Select(d => d.DeadLetterId).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ids, Does.Contain(both));
+            Assert.That(ids, Does.Not.Contain(ownerOnly));
+            Assert.That(ids, Does.Not.Contain(messageOnly));
         });
     }
 
@@ -243,7 +265,7 @@ internal sealed class PlatformTests : IntegrationTestsBase
     ///     Wolverine's default serializer, serialized into <c>body</c>
     /// </summary>
     /// <returns>The dead letter's ID</returns>
-    private async Task<Guid> InsertDeadLetterAsync(object message)
+    private async Task<Guid> InsertDeadLetterAsync(object message, string exceptionMessage = UnknownSku17)
     {
         var serializer = _testFactory.Services.GetRequiredService<IWolverineRuntime>().Options.DefaultSerializer;
         var messageType = message.GetType().FullName
@@ -275,7 +297,7 @@ internal sealed class PlatformTests : IntegrationTestsBase
         command.Parameters.AddWithValue("receivedAt", "local://inventory/");
         command.Parameters.AddWithValue("source", "throughline-api");
         command.Parameters.AddWithValue("exceptionType", "Throughline.Common.Events.MissingDependencyException");
-        command.Parameters.AddWithValue("exceptionMessage", "The following skus were not found: HFO-UNKNOWN-17");
+        command.Parameters.AddWithValue("exceptionMessage", exceptionMessage);
         command.Parameters.AddWithValue("sentAt", SentAt);
         await command.ExecuteNonQueryAsync();
 
