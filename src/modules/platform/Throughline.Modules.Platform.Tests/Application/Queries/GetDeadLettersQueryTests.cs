@@ -217,7 +217,7 @@ internal sealed class GetDeadLettersQueryTests
     [TestCase("HFO-UNKNOWN-244056")]
     [TestCase("hfo-unknown-244056")]
     [TestCase("SKUS WERE NOT FOUND: HFO-UNKNOWN-244056")]
-    [TestCase(" SKUS WERE NOT FOUND: HFO-UNKNOWN-244056 ")]
+    [TestCase(" KNOW ")]
     public async Task GetDeadLettersAsync_ExceptionMessageContainsText_ReturnsIt(string exceptionMessage)
     {
         var deadLetter = CreateDeadLetter(new { ownerId = 1 }, SentAt, exceptionMessage: UnknownSku244056);
