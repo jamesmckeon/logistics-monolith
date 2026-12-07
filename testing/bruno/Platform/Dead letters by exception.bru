@@ -1,0 +1,16 @@
+meta {
+  name: Dead letters by exception
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/platform/dead-letters?exceptionMessage=939968&ownerId=2
+  body: none
+  auth: inherit
+}
+
+params:query {
+  exceptionMessage: 939968
+  ownerId: 2
+}
