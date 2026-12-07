@@ -11,6 +11,7 @@ using Throughline.Api.Tests.Common.Auth;
 using Throughline.Common.Presentation.Auth;
 using Throughline.Modules.Ordering.Contracts.Events;
 using Throughline.Modules.Ordering.Contracts.Models;
+using Throughline.Modules.Platform.Application.DeadLetters;
 using Throughline.Modules.Platform.Application.Models;
 using Throughline.Modules.Platform.Application.Queries;
 using Throughline.Modules.Platform.Presentation;
@@ -24,6 +25,7 @@ namespace Throughline.Api.Tests.Platform;
 internal sealed class PlatformTests : IntegrationTestsBase
 {
     private const string DeadLettersUri = PlatformExtensions.PlatformRoute + "/dead-letters";
+    private const string ReplaysUri = DeadLettersUri + "/replays";
 
     private static readonly DateTimeOffset SentAt = new(2025, 11, 21, 15, 40, 3, TimeSpan.Zero);
 
@@ -135,6 +137,78 @@ internal sealed class PlatformTests : IntegrationTestsBase
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
+    #region ReplayDeadLetters
+
+    // Reads the flag straight after the call rather than waiting for Wolverine to move the dead letter back, because
+    // that's simpler and quicker: the move is Wolverine's own, documented behaviour. Wolverine's durability agent runs
+    // in this host and moves marked dead letters every 5 seconds, so it could move one in the few milliseconds between
+    // the call and the read, and this test would fail. If that starts happening, rewrite the test end to end: build
+    // Inventory's schema and wait, in a tracked session, for the replayed message to be handled.
+    [Test]
+    public async Task ReplayDeadLetters_EveryIdIsDeadLetter_ReturnsAcceptedAndMarksThem()
+    {
+        var first = await InsertDeadLetterAsync(OrderConfirmed(2));
+        var second = await InsertDeadLetterAsync(OrderConfirmed(3));
+        using var request = CreateReplayRequest([first, second], ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var firstReplayable = await GetReplayableAsync(first);
+        var secondReplayable = await GetReplayableAsync(second);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+            Assert.That(firstReplayable, Is.True);
+            Assert.That(secondReplayable, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task ReplayDeadLetters_OneIdNotDeadLetter_ReturnsNotFoundAndMarksNone()
+    {
+        var deadLetterId = await InsertDeadLetterAsync(OrderConfirmed(2));
+        var missingId = Guid.CreateVersion7();
+        using var request = CreateReplayRequest([deadLetterId, missingId], ThroughlineRoles.ApplicationSupport);
+
+        var response = await _client.SendAsync(request);
+        var details = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        var replayable = await GetReplayableAsync(deadLetterId);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(details?.Detail,
+                Is.EqualTo($"Dead letters not found ({ReplayDeadLettersHandler.DeadLetterNotFoundCode}): {missingId}"));
+            Assert.That(replayable, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task ReplayDeadLetters_NoToken_ReturnsUnauthorized()
+    {
+        using var content = JsonContent.Create(new ReplayDeadLettersCommand([Guid.CreateVersion7()]));
+
+        var response = await _client.PostAsync(ReplaysUri, content);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    [Test]
+    public async Task ReplayDeadLetters_NotInApplicationSupportRole_ReturnsForbidden()
+    {
+        // Passes the owner check (header and matching owner role), so only the missing ApplicationSupport role
+        // can be what forbids it
+        using var request = CreateRequest(HttpMethod.Post, ReplaysUri, 1, ThroughlineRoles.OutboundPlanning,
+            ThroughlineRoles.OwnerRole(1));
+        request.Content = JsonContent.Create(new ReplayDeadLettersCommand([Guid.CreateVersion7()]));
+
+        var response = await _client.SendAsync(request);
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+    }
+
+    #endregion
+
     /// <summary>
     ///     Builds a GET request with a signed token for a caller holding the given roles. Platform's endpoints
     ///     aren't owner-scoped, so the request names no owner.
@@ -142,6 +216,20 @@ internal sealed class PlatformTests : IntegrationTestsBase
     private static HttpRequestMessage CreateRequest(string uri, params string[] roles)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(roles));
+
+        return request;
+    }
+
+    /// <summary>
+    ///     Builds a replay request for the given dead letters, with a signed token for a caller holding the given roles
+    /// </summary>
+    private static HttpRequestMessage CreateReplayRequest(Guid[] deadLetterIds, params string[] roles)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, ReplaysUri)
+        {
+            Content = JsonContent.Create(new ReplayDeadLettersCommand(deadLetterIds))
+        };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TestTokens.Create(roles));
 
         return request;
@@ -171,11 +259,7 @@ internal sealed class PlatformTests : IntegrationTestsBase
         };
         envelope.Data = serializer.Write(envelope);
 
-        var connectionString = _testFactory.Services.GetRequiredService<IConfiguration>()
-                                   .GetConnectionString("Throughline")
-                               ?? throw new InvalidOperationException("No Throughline connection string.");
-
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(
             """
@@ -197,4 +281,22 @@ internal sealed class PlatformTests : IntegrationTestsBase
 
         return envelope.Id;
     }
+
+    /// <summary>
+    ///     The dead letter's <c>replayable</c> flag, read straight from Wolverine's table
+    /// </summary>
+    private async Task<bool?> GetReplayableAsync(Guid deadLetterId)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT replayable FROM wolverine.wolverine_dead_letters WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", deadLetterId);
+
+        return await command.ExecuteScalarAsync() as bool?;
+    }
+
+    private string ConnectionString =>
+        _testFactory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Throughline")
+        ?? throw new InvalidOperationException("No Throughline connection string.");
 }

@@ -7,6 +7,8 @@ namespace Throughline.Common.Presentation.Tests;
 [Category("Unit")]
 public sealed class FailedResultResponseMapperTests
 {
+    #region ToFailureResponse
+
     [Test]
     public void ToFailureResponse_SuccessfulResult_ThrowsExpected()
     {
@@ -42,6 +44,38 @@ public sealed class FailedResultResponseMapperTests
 
         Assert.That(actual, Is.InstanceOf<NotFound<ProblemDetails>>());
     }
+
+    [Test]
+    public void ToFailureResponse_NonGenericSuccessfulResult_ThrowsExpected()
+    {
+        var result = Result.Success();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => result.ToFailureResponse());
+
+        Assert.That(ex.Message, Is.EqualTo("Cannot map a successful result to a failure response"));
+    }
+
+    [Test]
+    public void ToFailureResponse_NonGenericValidationError_ReturnsBadRequest()
+    {
+        var result = Result.Validation([new FieldError("Test description", "Test Field")]);
+
+        var actual = result.ToFailureResponse();
+
+        Assert.That(actual, Is.InstanceOf<BadRequest<ProblemDetails>>());
+    }
+
+    [Test]
+    public void ToFailureResponse_NonGenericNotFoundError_ReturnsNotFound()
+    {
+        var result = Result.NotFound("Test Error");
+
+        var actual = result.ToFailureResponse();
+
+        Assert.That(actual, Is.InstanceOf<NotFound<ProblemDetails>>());
+    }
+
+    #endregion
 
     private static bool AreEqual(ProblemDetails x, ProblemDetails y)
     {

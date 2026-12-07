@@ -57,5 +57,11 @@ public sealed class Result
         return Conflict([new FieldError(errorMessage)]);
     }
 
+    public static Result NotFound(string errorMessage)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(errorMessage);
+        return new Result([new FieldError(errorMessage)], Results.ErrorType.NotFound);
+    }
+
     public static Result Success() => new();
 }

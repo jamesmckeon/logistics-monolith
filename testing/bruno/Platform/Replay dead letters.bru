@@ -1,0 +1,19 @@
+meta {
+  name: Replay dead letters
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/platform/dead-letters/replays
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "deadLetterIds": [
+      "<dead letter ID from Dead letters>"
+    ]
+  }
+}

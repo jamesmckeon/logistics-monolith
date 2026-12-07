@@ -6,7 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Throughline.Common.Infrastructure;
 using Throughline.Common.Presentation;
 using Throughline.Common.Presentation.Auth;
+using Throughline.Common.Presentation.Http;
 using Throughline.Modules.Platform.Application.Common;
+using Throughline.Modules.Platform.Application.DeadLetters;
 using Throughline.Modules.Platform.Application.Queries;
 using Throughline.Modules.Platform.Auth;
 using Throughline.Modules.Platform.Infrastructure.Common;
@@ -23,10 +25,14 @@ public static class PlatformExtensions
         services.AddModuleDbContext<PlatformDbContext>(configuration, InfrastructureSettings.SchemaName);
         services.AddScoped<IDeadLetterStore>(sp => sp.GetRequiredService<PlatformDbContext>());
         services.AddScoped<GetDeadLettersQuery>();
+        services.AddScoped<ReplayDeadLettersHandler>();
 
         // Dead letters hold every owner's messages, so Platform's policies aren't owner-scoped
         services.AddAuthorizationBuilder()
             .AddPolicy(PlatformPolicies.ReadDeadLetters, p => p
+                .RequireRole(ThroughlineRoles.ApplicationSupport)
+                .AddRequirements(new NotOwnerScopedRequirement()))
+            .AddPolicy(PlatformPolicies.ReplayDeadLetters, p => p
                 .RequireRole(ThroughlineRoles.ApplicationSupport)
                 .AddRequirements(new NotOwnerScopedRequirement()));
 
@@ -57,6 +63,22 @@ public static class PlatformExtensions
 
             return result.Succeeded ? TypedResults.Ok(result.Value) : result.ToFailureResponse();
         }).RequireAuthorization(PlatformPolicies.ReadDeadLetters);
+
+        // No body and no Location: the replay happens when Wolverine next moves the marked dead letters back
+        group.MapPost("/dead-letters/replays", async Task<IResult> (
+                ReplayDeadLettersCommand command,
+                RequestContext requestContext,
+                ReplayDeadLettersHandler handler,
+                CancellationToken token) =>
+            {
+                var result = await handler.ReplayDeadLettersAsync(requestContext.CallerId, command, token);
+
+                return result.Succeeded ? TypedResults.Accepted((string?)null) : result.ToFailureResponse();
+            })
+            .RequireAuthorization(PlatformPolicies.ReplayDeadLetters)
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;
     }

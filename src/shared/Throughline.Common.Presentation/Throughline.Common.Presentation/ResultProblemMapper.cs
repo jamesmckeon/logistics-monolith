@@ -11,6 +11,9 @@ public static class ResultProblemMapper
     private const string BadRequestType = "https://tools.ietf.org/html/rfc9110#section-15.5.1";
     private const string NotFoundType = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
 
+    private const string SuccessfulResultMessage =
+        "A ProblemDetails instance cannot be constructed from a successful result";
+
     /// <summary>
     ///     Maps a <b>failed</b> <see cref="Result{T}" /> to an RFC 7807 <see cref="ProblemDetails" />.
     /// </summary>
@@ -30,16 +33,35 @@ public static class ResultProblemMapper
         ArgumentNullException.ThrowIfNull(result);
 
         if (result.Succeeded)
-            throw new InvalidOperationException(
-                "A ProblemDetails instance cannot be constructed from a successful result");
+            throw new InvalidOperationException(SuccessfulResultMessage);
 
+        return ToProblemDetails(result.ErrorType.Value, result.Errors);
+    }
 
-        var title = TitleFor(result.ErrorType.Value);
-        var status = StatusFor(result.ErrorType.Value);
+    /// <summary>
+    ///     Maps a <b>failed</b> <see cref="Result" /> to an RFC 7807 <see cref="ProblemDetails" />, the same way as
+    ///     <see cref="ToProblemDetails{T}(Result{T})" />.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="result" /> is null.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="result" /> is a success.</exception>
+    public static ProblemDetails ToProblemDetails(this Result result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
 
-        if (result.Errors.All(a => a.FieldName != null))
+        if (result.Succeeded)
+            throw new InvalidOperationException(SuccessfulResultMessage);
+
+        return ToProblemDetails(result.ErrorType.Value, result.Errors);
+    }
+
+    private static ProblemDetails ToProblemDetails(ErrorType errorType, FieldError[] errors)
+    {
+        var title = TitleFor(errorType);
+        var status = StatusFor(errorType);
+
+        if (errors.All(a => a.FieldName != null))
             return new ValidationProblemDetails(
-                result.Errors
+                errors
                     .GroupBy(e => e.FieldName!)
                     .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray()))
             {
@@ -47,17 +69,13 @@ public static class ResultProblemMapper
                 Status = status
             };
 
-        var detail = DetailFor(result.Errors);
-
-        var problem = new ProblemDetails
+        return new ProblemDetails
         {
-            Title = TitleFor(result.ErrorType.Value),
-            Status = StatusFor(result.ErrorType.Value),
-            Detail = detail,
-            Type = TypeFor(result.ErrorType.Value)
+            Title = title,
+            Status = status,
+            Detail = DetailFor(errors),
+            Type = TypeFor(errorType)
         };
-
-        return problem;
     }
 
     private static int StatusFor(ErrorType type)

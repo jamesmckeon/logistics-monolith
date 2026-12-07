@@ -134,5 +134,47 @@ public sealed class ResultProblemMapperTests
         });
     }
 
+    [Test]
+    public void ToProblemDetails_NonGenericSuccessResult_ThrowsExpected()
+    {
+        var result = Result.Success();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => result.ToProblemDetails());
+
+        Assert.That(ex.Message,
+            Is.EqualTo("A ProblemDetails instance cannot be constructed from a successful result"));
+    }
+
+    [Test]
+    public void ToProblemDetails_NonGenericNotFound_ReturnsNotFoundProblemDetails()
+    {
+        var result = Result.NotFound("Test Error 1");
+
+        var actual = result.ToProblemDetails();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Title, Is.EqualTo("The resource was not found"));
+            Assert.That(actual.Type, Is.EqualTo("https://tools.ietf.org/html/rfc9110#section-15.5.5"));
+            Assert.That(actual.Status, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(actual.Detail, Is.EqualTo("Test Error 1"));
+        });
+    }
+
+    [Test]
+    public void ToProblemDetails_NonGenericValidationWithFieldErrors_ReturnsValidationProblemDetail()
+    {
+        var error = new FieldError("Test Error 1", "Field 1");
+        var result = Result.Validation([error]);
+
+        var actual = (ValidationProblemDetails)result.ToProblemDetails();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(actual.Status, Is.EqualTo(StatusCodes.Status400BadRequest));
+            AssertFieldErrors(actual, error);
+        });
+    }
+
     #endregion
 }
