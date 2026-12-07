@@ -7,7 +7,7 @@ resets return QA to that state.
 ## When to refresh
 
 - when a new baseline that includes the current qa db data is desired
-- after a schema change merged to main has been deployed to QA
+- after a schema change has been merged to main
 
 **Note:** Everything in `throughline` goes into the baseline, including anything left over from testing a
 branch. Don't take a baseline while QA has schema changes from a branch that
