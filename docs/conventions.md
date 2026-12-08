@@ -59,9 +59,11 @@ folder named after the schema (Ordering's is `orders`): one file per change, nam
 - **Expand, then contract.** Every change leaves the schema working for the code running now.
   Drops and renames wait until no code on any environment uses the old structure; track each one
   as a tech-debt issue titled "Contraction: …" when the expand change ships.
-- **One change per changeset, with no `--rollback`.** Nothing rolls a changeset back: prod is
-  fixed forward. Older changesets keep their `--rollback` lines, because applied changesets are
-  never edited.
+- **A changeset holds one small, tightly coupled change.** It may have more than one statement
+  when they belong together, such as revoking a role's rights on a schema and on its tables, but it
+  stays small enough to review at a glance. Unrelated statements go in separate changesets.
+- **No `--rollback`.** Nothing rolls a changeset back: prod is fixed forward. Older changesets
+  keep their `--rollback` lines, because applied changesets are never edited.
 - **Never edit an applied changeset.** Liquibase checksums it; a fix is a new changeset.
 - **Indexes on existing tables** use `CREATE INDEX CONCURRENTLY IF NOT EXISTS`, alone in a
   changeset with `runInTransaction:false`.
