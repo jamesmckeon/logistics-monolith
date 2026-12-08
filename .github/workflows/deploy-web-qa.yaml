@@ -51,7 +51,7 @@ jobs:
     name: Build and deploy
     needs: test
     runs-on: ubuntu-latest
-    # The qa environment holds AZURE_API_CLIENT_ID for the QA deploy identity. Its federated
+    # The qa environment holds AZURE_DEPLOY_CLIENT_ID for the QA deploy identity. Its federated
     # credential accepts only tokens from this environment, and it has no rights on prod resources.
     environment: qa
     steps:
@@ -76,10 +76,11 @@ jobs:
       - name: Stamp the version
         run: echo "${{ github.sha }}" > dist/version.txt
 
+      # Signs in as gh-throughline-qa-deploy, from the qa environment's secret.
       - name: Log in to Azure (OIDC)
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZURE_API_CLIENT_ID }}
+          client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
