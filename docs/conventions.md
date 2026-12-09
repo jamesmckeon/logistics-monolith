@@ -143,7 +143,7 @@ ADR-0003 (authorization) apply alongside these.
   repositories. A separate read store, projections, eventual consistency and event sourcing haven't
   been needed yet; add them when a story does.
 - **The schema name is `InfrastructureSettings.SchemaName` (guideline).** The module registers its context with
-  `AddModuleDbContext<TContext>(configuration, InfrastructureSettings.SchemaName)`, and the context
+  `AddModuleDbContext<TContext>(InfrastructureSettings.SchemaName)`, and the context
   calls `HasDefaultSchema(InfrastructureSettings.SchemaName)` and `ApplyConfigurationsFromAssembly`.
   Its changesets go in the folder named after the schema, such as `db/changelog/orders/` for
   Ordering.

@@ -13,7 +13,7 @@ on:
           - update
         default: preview-update
 
-# Shares the QA deploy's group, so it never overlaps a QA deploy or reset, and never cancels a run
+# Shares the QA deploy's group, so it never overlaps a QA deploy, and never cancels a run
 # halfway through.
 concurrency:
   group: deploy-api-qa

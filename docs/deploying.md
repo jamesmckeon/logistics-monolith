@@ -80,7 +80,8 @@ back: if a schema change itself breaks prod, fix it with a new changeset, tested
 deployed like any other (ADR-0004).
 
 For QA, run the same command against `ca-throughline-api-qa`, or deploy another branch to QA. To
-undo schema changes on QA, run **Reset QA data**.
+undo schema changes on QA, restore its database from the baseline
+([support/qa-db-refresh.md](support/qa-db-refresh.md#restoring-qa-from-the-baseline)).
 
 To roll back the prod web app, revert the change on `main`, then run **Deploy Web (prod)**. It
 runs only from `main` and keeps no earlier builds, so the revert is how an older version goes
