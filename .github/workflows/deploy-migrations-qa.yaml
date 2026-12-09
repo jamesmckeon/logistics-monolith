@@ -13,7 +13,7 @@ on:
           - update
         default: preview-update
 
-# Shares the QA deploy's group, so it never overlaps a QA deploy or reset, and never cancels a run
+# Shares the QA deploy's group, so it never overlaps a QA deploy, and never cancels a run
 # halfway through.
 concurrency:
   group: deploy-api-qa
@@ -30,34 +30,24 @@ env:
   DB_HOST: psql-throughline-perf.postgres.database.azure.com
   DB_PORT: "5432"
   DB_NAME: throughline
-  DB_USER: throughlinetestadmin   # the QA server's admin login
+  DB_USER: gh-throughline-qa-deploy   # the QA deploy identity's Postgres role
 
 jobs:
   migrate:
     name: ${{ inputs.action }}
     runs-on: ubuntu-latest
-    # The qa environment holds AZURE_API_CLIENT_ID for the QA deploy identity, which has rights on
+    # The qa environment holds AZURE_DEPLOY_CLIENT_ID for the QA deploy identity, which has rights on
     # QA's server only.
     environment: qa
-    env:
-      # The server is fixed above, so this password can only ever be used against QA's server.
-      PGPASSWORD: ${{ secrets.QA_DB_PASSWORD }}
-      LIQUIBASE_COMMAND_PASSWORD: ${{ secrets.QA_DB_PASSWORD }}
     steps:
-      - name: Check the database password
-        run: |
-          if [ -z "$PGPASSWORD" ]; then
-            echo "::error::The qa environment needs the QA_DB_PASSWORD secret."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Signs in as gh-throughline-qa-deploy, from the qa environment's secret.
       - name: Log in to Azure (OIDC)
         uses: azure/login@v2
         with:
-          client-id: ${{ secrets.AZURE_API_CLIENT_ID }}
+          client-id: ${{ secrets.AZURE_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
@@ -105,6 +95,15 @@ jobs:
             --name "gh-actions-${{ github.run_id }}" \
             --start-ip-address "$MY_IP" \
             --end-ip-address "$MY_IP"
+
+      # The deploy identity signs in to Postgres with an Entra token instead of a password. Fetched
+      # here, after the server has started, so the token is fresh when Liquibase connects.
+      - name: Get a database token
+        run: |
+          TOKEN=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "PGPASSWORD=$TOKEN" >> "$GITHUB_ENV"
+          echo "LIQUIBASE_COMMAND_PASSWORD=$TOKEN" >> "$GITHUB_ENV"
 
       # Safe to re-run; it only creates a schema a new database doesn't have yet
       - name: Create schemas

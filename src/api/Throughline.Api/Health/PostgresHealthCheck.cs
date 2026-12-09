@@ -9,27 +9,17 @@ namespace Throughline.Api.Health;
 /// </summary>
 internal sealed class PostgresHealthCheck : IHealthCheck
 {
-    // A probe needs its answer sooner than the connect and command timeouts requests run with
-    private const int TimeoutSeconds = 3;
+    private readonly NpgsqlDataSource _dataSource;
 
-    private readonly string _connectionString;
-
-    public PostgresHealthCheck(string connectionString)
+    public PostgresHealthCheck(NpgsqlDataSource dataSource)
     {
-        _connectionString = new NpgsqlConnectionStringBuilder(connectionString)
-        {
-            Timeout = TimeoutSeconds,
-            CommandTimeout = TimeoutSeconds
-        }.ConnectionString;
+        _dataSource = dataSource;
     }
 
     public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        await using var connection = new NpgsqlConnection(_connectionString);
-        await connection.OpenAsync(cancellationToken);
-
-        await using var command = new NpgsqlCommand("SELECT 1", connection);
+        await using var command = _dataSource.CreateCommand("SELECT 1");
         await command.ExecuteScalarAsync(cancellationToken);
 
         return HealthCheckResult.Healthy();

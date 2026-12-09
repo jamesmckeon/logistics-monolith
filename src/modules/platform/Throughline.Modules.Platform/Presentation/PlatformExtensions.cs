@@ -23,7 +23,7 @@ public static class PlatformExtensions
 
     public static IServiceCollection AddPlatform(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddModuleDbContext<PlatformDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<PlatformDbContext>(InfrastructureSettings.SchemaName);
         services.AddScoped<IDeadLetterStore>(sp => sp.GetRequiredService<PlatformDbContext>());
         services.AddScoped<GetDeadLettersQuery>();
         services.AddScoped<GetDiscardsQuery>();

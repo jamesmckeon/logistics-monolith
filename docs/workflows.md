@@ -13,10 +13,9 @@ The GitHub Actions workflows in `.github/workflows`. How to use them to ship a c
 | **Deploy DB (prod)** (`deploy-migrations.yaml`) | Applies pending Liquibase changesets to `psql-throughline`. `preview-update` prints the SQL without running it. Never rolls back. | By hand | `main` only |
 | **Deploy DB (QA)** (`deploy-migrations-qa.yaml`) | Starts the QA database if it's stopped, then applies pending Liquibase changesets to `psql-throughline-perf`. `preview-update` prints the SQL without running it. | By hand | any branch |
 | **Deploy simulator** (`deploy-simulator.yaml`) | Deploys the traffic simulator to `ca-throughline-simulator` | On a push to `main` that changes the simulator, its tests, the shared package versions or this workflow, or by hand | `main` on a push; the branch you pick by hand |
-| **Reset QA data** (`reset-qa.yaml`) | Stops the QA app, replaces QA's `throughline` database with a copy of `throughline_baseline`, then starts the app and waits for `/health` | By hand | any branch |
 
 A workflow run by hand uses the copy of the workflow on the branch you pick, not main's, so a
 branch that's behind main runs older versions of the workflows.
 
-Deploy API (QA), Reset QA data and Deploy DB (QA) share one concurrency group, so
-none of them runs against QA while another is running.
+Deploy API (QA) and Deploy DB (QA) share one concurrency group, so
+neither runs against QA while the other is running.
