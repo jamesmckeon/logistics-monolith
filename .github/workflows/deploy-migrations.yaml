@@ -28,6 +28,10 @@ env:
   RESOURCE_GROUP: rg-throughline
   POSTGRES_SERVER: psql-throughline
   MODULES: orders inventory receiving wolverine master_data platform
+  DB_HOST: psql-throughline.postgres.database.azure.com
+  DB_PORT: "5432"
+  DB_NAME: throughline
+  DB_USER: gh-throughline-api-deploy   # the prod deploy identity's Postgres role
 
 jobs:
   migrate:
@@ -55,39 +59,6 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Liquibase takes a JDBC URL, user and password rather than the API's connection string,
-      # so they're read out of the same secret instead of being stored twice.
-      - name: Read connection settings
-        env:
-          CONNECTION_STRING: ${{ secrets.AZURE_DB_CONNECTION_STRING }}
-        run: |
-          DB_PORT=5432
-          IFS=';' read -ra parts <<< "$CONNECTION_STRING"
-          for part in "${parts[@]}"; do
-            key=$(echo "${part%%=*}" | tr '[:upper:]' '[:lower:]' | xargs)
-            value="${part#*=}"
-            case "$key" in
-              host|server) DB_HOST="$value" ;;
-              port) DB_PORT="$value" ;;
-              database) DB_NAME="$value" ;;
-              username|"user id"|user) DB_USER="$value" ;;
-              password) DB_PASSWORD="$value" ;;
-            esac
-          done
-          if [ -z "$DB_HOST" ] || [ -z "$DB_NAME" ] || [ -z "$DB_USER" ] || [ -z "$DB_PASSWORD" ]; then
-            echo "::error::AZURE_DB_CONNECTION_STRING needs Host, Database, Username and Password."
-            exit 1
-          fi
-          echo "::add-mask::$DB_PASSWORD"
-          {
-            echo "DB_HOST=$DB_HOST"
-            echo "DB_PORT=$DB_PORT"
-            echo "DB_NAME=$DB_NAME"
-            echo "DB_USER=$DB_USER"
-            echo "PGPASSWORD=$DB_PASSWORD"
-            echo "LIQUIBASE_COMMAND_PASSWORD=$DB_PASSWORD"
-          } >> "$GITHUB_ENV"
-
       - name: Build the Liquibase image
         run: docker build -t throughline-liquibase db/
 
@@ -104,6 +75,15 @@ jobs:
             --name "gh-actions-${{ github.run_id }}" \
             --start-ip-address "$MY_IP" \
             --end-ip-address "$MY_IP"
+
+      # The deploy identity signs in to Postgres with an Entra token instead of a password. Fetched
+      # here, just before Liquibase connects, so the token is fresh.
+      - name: Get a database token
+        run: |
+          TOKEN=$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)
+          echo "::add-mask::$TOKEN"
+          echo "PGPASSWORD=$TOKEN" >> "$GITHUB_ENV"
+          echo "LIQUIBASE_COMMAND_PASSWORD=$TOKEN" >> "$GITHUB_ENV"
 
       # Safe to re-run; it only creates a schema a new database doesn't have yet
       - name: Create schemas
