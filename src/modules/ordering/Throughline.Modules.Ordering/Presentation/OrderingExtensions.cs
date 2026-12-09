@@ -27,7 +27,7 @@ public static class OrderingExtensions
 
     public static IServiceCollection AddOrdering(this IServiceCollection services, IConfiguration config)
     {
-        services.AddModuleDbContext<OrdersDbContext>(config, OrdersDbContext.SchemaName);
+        services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.SchemaName);
 
         services.AddScoped<IOrdersRepository, OrdersRepository>();
         services.AddScoped<CreateOrderHandler>();

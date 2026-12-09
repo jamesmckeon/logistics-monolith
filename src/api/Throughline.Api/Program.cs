@@ -7,6 +7,7 @@ using OpenTelemetry.Trace;
 using Throughline.Api;
 using Throughline.Api.Auth;
 using Throughline.Api.Cors;
+using Throughline.Api.Database;
 using Throughline.Api.Health;
 using Throughline.Common.Events;
 using Throughline.Common.Presentation.Http;
@@ -66,7 +67,15 @@ if (string.IsNullOrWhiteSpace(dbConnection))
         "Set ConnectionStrings:Throughline in configuration.");
 }
 
-builder.Services.AddThroughlineHealthChecks(dbConnection);
+var dataSource = ThroughlineDataSource.Create(dbConnection, new DefaultAzureCredential());
+
+// Built before the container because Wolverine's message store needs the instance now. Registered
+// through a factory, not as an instance, so the container disposes it, and closes its pooled
+// connections, when the app stops: it doesn't dispose instances it's given. Each module's DbContext
+// takes it from the container.
+builder.Services.AddSingleton(_ => dataSource);
+
+builder.Services.AddThroughlineHealthChecks(dataSource);
 
 var busConnection = builder.Configuration.GetConnectionString("Azure-Service-Bus");
 
@@ -79,7 +88,7 @@ if (string.IsNullOrWhiteSpace(busConnection))
 
 builder.Host.UseWolverine(opts =>
 {
-    opts.PersistMessagesWithPostgresql(dbConnection, "wolverine");
+    opts.PersistMessagesWithPostgresql(dataSource, "wolverine");
 
     // Liquibase builds and changes the "wolverine" tables (db/changelog/wolverine), so Wolverine
     // never changes the schema itself. With storage out of date it only logs a warning.

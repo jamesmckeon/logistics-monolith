@@ -30,8 +30,8 @@ public static class InventoryExtensions
 
     public static IServiceCollection AddInventory(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddModuleDbContext<InventoryDbContext>(configuration, InfrastructureSettings.SchemaName);
-        services.AddModuleDbContext<SubscriberDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<InventoryDbContext>(InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<SubscriberDbContext>(InfrastructureSettings.SchemaName);
 
         services.ConfigureWolverine(opts =>
         {

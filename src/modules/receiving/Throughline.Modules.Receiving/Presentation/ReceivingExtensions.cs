@@ -32,8 +32,8 @@ public static class ReceivingExtensions
 
     public static IServiceCollection AddReceiving(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddModuleDbContext<ReceivingDbContext>(configuration, InfrastructureSettings.SchemaName);
-        services.AddModuleDbContext<EventSubscriberDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<ReceivingDbContext>(InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<EventSubscriberDbContext>(InfrastructureSettings.SchemaName);
 
         services.ConfigureWolverine(opts =>
         {

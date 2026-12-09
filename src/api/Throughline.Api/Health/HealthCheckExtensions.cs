@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Npgsql;
 
 namespace Throughline.Api.Health;
 
@@ -9,13 +10,15 @@ internal static class HealthCheckExtensions
 
     private const string PostgresCheckName = "postgres";
 
-    public static IServiceCollection AddThroughlineHealthChecks(
-        this IServiceCollection services, string connectionString)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+    // A probe needs its answer sooner than the connect and command timeouts requests run with. The
+    // check's token is cancelled at this timeout, which stops both the connect and the query.
+    private static readonly TimeSpan PostgresCheckTimeout = TimeSpan.FromSeconds(3);
 
+    public static IServiceCollection AddThroughlineHealthChecks(
+        this IServiceCollection services, NpgsqlDataSource dataSource)
+    {
         services.AddHealthChecks()
-            .AddCheck(PostgresCheckName, new PostgresHealthCheck(connectionString));
+            .AddCheck(PostgresCheckName, new PostgresHealthCheck(dataSource), timeout: PostgresCheckTimeout);
 
         return services;
     }

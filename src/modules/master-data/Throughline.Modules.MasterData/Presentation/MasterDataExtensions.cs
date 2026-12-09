@@ -27,7 +27,7 @@ public static class MasterDataExtensions
 
     public static IServiceCollection AddMasterData(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddModuleDbContext<MasterDataDbContext>(configuration, InfrastructureSettings.SchemaName);
+        services.AddModuleDbContext<MasterDataDbContext>(InfrastructureSettings.SchemaName);
 
         // Forward each interface the context implements to the same scoped instance, so they share one change tracker
         services.AddScoped<ISkuRepository>(sp => sp.GetRequiredService<MasterDataDbContext>());
