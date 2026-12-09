@@ -22,8 +22,14 @@ isn't merged, or contains data that shouldn't impact future testing efforts.
 3. **Stop the QA app:** either in the azure portal or via cli
 
 4. **Connect in DataGrip** to `psql-throughline-perf.postgres.database.azure.com`, database
-   **`postgres`** (not `throughline`), as `throughlinetestadmin`. Turn on auto-commit:
-   `CREATE DATABASE` and `DROP DATABASE` can't run inside a transaction.
+   **`postgres`** (not `throughline`), as `throughline-qa-admins`, with a token as the password:
+
+   ```bash
+   az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv
+   ```
+
+   The token expires after about an hour; get a new one if DataGrip's sign-in fails. Turn on
+   auto-commit: `CREATE DATABASE` and `DROP DATABASE` can't run inside a transaction.
 
 5. **Run each statement on its own:**
 
@@ -37,6 +43,9 @@ isn't merged, or contains data that shouldn't impact future testing efforts.
    DROP DATABASE throughline_baseline;
    
    ALTER DATABASE throughline_baseline_new RENAME TO throughline_baseline;
+   
+   -- A new database belongs to whoever created it; keep both owned by throughline_owner.
+   ALTER DATABASE throughline_baseline OWNER TO throughline_owner;
    
    -- Nothing can connect to the baseline, so it can't change and is always free to copy.
    ALTER DATABASE throughline_baseline ALLOW_CONNECTIONS false;
@@ -56,7 +65,7 @@ Replaces `throughline` with a copy of `throughline_baseline`, such as to undo a 
 changes on QA. Everything in `throughline` since the baseline was taken is lost.
 
 1. Follow steps 1–4 above: no pipelines running, the database server started, the QA app stopped,
-   DataGrip connected to **`postgres`** as `throughlinetestadmin` with auto-commit on.
+   DataGrip connected to **`postgres`** as `throughline-qa-admins` with auto-commit on.
 
 2. **Run each statement on its own:**
 
