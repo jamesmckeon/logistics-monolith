@@ -15,7 +15,9 @@ TOKEN=<your access token>
 
 ## When the alert fires
 
-1. List the dead letters. The alert doesn't say whether it was QA or prod, so check both.
+The alert watches prod only. QA has no alert.
+
+1. List prod's dead letters.
 
    ```bash
    curl -s "$API/platform/dead-letters" -H "Authorization: Bearer $TOKEN"
