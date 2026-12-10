@@ -54,7 +54,8 @@ az containerapp show \
   --output tsv
 ```
 
-The tag should match the commit SHA from the run. For QA, use `ca-throughline-api-qa`.
+The tag should match the commit SHA from the run. For QA, use `ca-throughline-api-qa` in
+`rg-throughline-qa`.
 
 For the prod web app, open <https://throughline.mckeonlabs.com/version.txt>. It shows the commit
 SHA of the last deploy. For the QA web app, open
@@ -79,8 +80,8 @@ changes keep the older code working, so the schema stays as it is. Schemas are n
 back: if a schema change itself breaks prod, fix it with a new changeset, tested on QA and
 deployed like any other (ADR-0004).
 
-For QA, run the same command against `ca-throughline-api-qa`, or deploy another branch to QA. To
-undo schema changes on QA, restore its database from the baseline
+For QA, run the same command against `ca-throughline-api-qa` in `rg-throughline-qa`, or deploy
+another branch to QA. To undo schema changes on QA, restore its database from the baseline
 ([support/qa-db-refresh.md](support/qa-db-refresh.md#restoring-qa-from-the-baseline)).
 
 To roll back the prod web app, revert the change on `main`, then run **Deploy Web (prod)**. It

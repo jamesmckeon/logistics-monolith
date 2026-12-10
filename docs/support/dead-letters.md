@@ -8,7 +8,7 @@ Set the API's address and your access token first:
 # Prod
 API=https://ca-throughline-api.salmonground-a74ac866.centralus.azurecontainerapps.io
 # QA
-API=https://ca-throughline-api-qa.salmonground-a74ac866.centralus.azurecontainerapps.io
+API=https://ca-throughline-api-qa.politeglacier-01198e70.centralus.azurecontainerapps.io
 
 TOKEN=<your access token>
 ```
