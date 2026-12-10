@@ -21,8 +21,9 @@ env:
   REGISTRY: crthroughline.azurecr.io
   IMAGE: throughline-api
   CONTAINER_APP: ca-throughline-api-qa
+  CONTAINER_APP_RESOURCE_GROUP: rg-throughline-qa
   POSTGRES_SERVER: psql-throughline-perf
-  RESOURCE_GROUP: rg-throughline
+  POSTGRES_RESOURCE_GROUP: rg-throughline
 
 jobs:
   test:
@@ -86,19 +87,19 @@ jobs:
         run: |
           STATE=$(az postgres flexible-server show \
             --name "$POSTGRES_SERVER" \
-            --resource-group "$RESOURCE_GROUP" \
+            --resource-group "$POSTGRES_RESOURCE_GROUP" \
             --query state --output tsv)
           echo "$POSTGRES_SERVER is $STATE"
           if [ "$STATE" = "Stopped" ]; then
             az postgres flexible-server start \
               --name "$POSTGRES_SERVER" \
-              --resource-group "$RESOURCE_GROUP"
+              --resource-group "$POSTGRES_RESOURCE_GROUP"
           fi
           # Polls every 15 s for up to 10 minutes, which also covers a start already under way
           for i in $(seq 1 40); do
             STATE=$(az postgres flexible-server show \
               --name "$POSTGRES_SERVER" \
-              --resource-group "$RESOURCE_GROUP" \
+              --resource-group "$POSTGRES_RESOURCE_GROUP" \
               --query state --output tsv)
             if [ "$STATE" = "Ready" ]; then
               echo "$POSTGRES_SERVER is Ready."
@@ -132,7 +133,7 @@ jobs:
           az extension add --name containerapp --upgrade --only-show-errors
           az containerapp update \
             --name "$CONTAINER_APP" \
-            --resource-group "$RESOURCE_GROUP" \
+            --resource-group "$CONTAINER_APP_RESOURCE_GROUP" \
             --image "$REGISTRY/$IMAGE:${{ github.sha }}"
 
       # /health checks Postgres, so a 200 means the new revision is up and the DB is reachable.
@@ -142,7 +143,7 @@ jobs:
         run: |
           FQDN=$(az containerapp show \
             --name "$CONTAINER_APP" \
-            --resource-group "$RESOURCE_GROUP" \
+            --resource-group "$CONTAINER_APP_RESOURCE_GROUP" \
             --query "properties.configuration.ingress.fqdn" \
             --output tsv)
           URL="https://$FQDN/health"
